@@ -654,14 +654,26 @@ public:
 		const auto& [filename, index] = findFile(request_name, type);
 		if (filename.empty()) return nullptr;
 		const cppstr packPath = "/tex/pkg/" + pkgList[index] + ".tar.xz";
-		if (fs::exists(packPath) == false) {
-			cppstr reqName = pkgList[index] + ".tar.xz";
-			ctan_get_file(reqName.c_str(), kpse_userdef_pkg_format);
+		// The archive decompressed once. Its entries are read from here, because
+		// finding an entry in the .tar.xz means decompressing every entry before
+		// it, again for each file a package (e.g. pgf, with ~500 files) provides.
+		const cppstr tarPath = "/tex/pkg/" + pkgList[index] + ".tar";
+		const cppstr outPath = "/tex/" + filename;
+		if (fs::exists(tarPath) == false) {
+			if (fs::exists(packPath) == false) {
+				cppstr reqName = pkgList[index] + ".tar.xz";
+				ctan_get_file(reqName.c_str(), kpse_userdef_pkg_format);
+			}
+			if (fs::exists(packPath) == false) return nullptr;
+			if (extractor::unxz_file(packPath, tarPath) == false) {
+				// A damaged archive: read what can be read from it, as before.
+				if (extractor::tar_xz(packPath, filename, outPath)) {
+					return strdup(outPath.c_str());
+				}
+				return nullptr;
+			}
 		}
-		if (fs::exists(packPath) == false) return nullptr;
-		if (extractor::tar_xz(packPath, filename, "/tex/" + filename)) {
-			return strdup(("/tex/" + filename).c_str());
-		}
+		if (extractor::tar(tarPath, filename, outPath)) { return strdup(outPath.c_str()); }
 		return nullptr;
 	}
 	static std::set<cppstr> blackList;
