@@ -1,0 +1,1 @@
+{ "engine": "xetex", "main": "main.tex", "edit": { "path": "main.tex", "from": "\\section{结论}", "to": "\\section{总结}" } }

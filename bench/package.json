@@ -1,0 +1,12 @@
+{
+  "name": "stellarlatex-bench",
+  "private": true,
+  "description": "Compares StellarLatex engine builds in the browser; see README.md",
+  "scripts": {
+    "server": "node server.mjs --offline",
+    "bench": "node run.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.57.0"
+  }
+}

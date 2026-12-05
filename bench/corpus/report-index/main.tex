@@ -1,0 +1,36 @@
+\documentclass{report}
+\usepackage{amsmath}
+\usepackage{makeidx}
+\usepackage{hyperref}
+\makeindex
+\newcount\para
+\newcommand\filler[1]{%
+  \para=0
+  \loop\ifnum\para<#1
+    \advance\para by 1
+    Paragraph~\the\para{} of this chapter discusses \index{typesetting}typesetting,
+    \index{line breaking}line breaking and \index{hyphenation}hyphenation in some
+    detail, so that every page carries enough text for the paragraph builder to
+    work on; the numbers $a_{\the\para} = \sum_{k=1}^{\the\para} k^2$ keep the
+    math list busy as well, and a reference to Chapter~\ref{ch:1} keeps the
+    cross-reference machinery busy.\par
+  \repeat}
+\title{A Long Report}
+\author{Bench Corpus}
+\date{5 December 2026}
+\begin{document}
+\maketitle
+\tableofcontents
+\chapter{First}\label{ch:1}\index{first chapter}\filler{60}
+\section{Details}\filler{40}
+\chapter{Second}\label{ch:2}\index{second chapter}\filler{60}
+\section{Equations}
+\begin{align}
+  f(x) &= \int_0^x e^{-t^2}\,dt \label{eq:erf}\\
+  g(x) &= \sum_{n=0}^\infty \frac{(-1)^n x^{2n+1}}{n!(2n+1)}
+\end{align}
+\filler{40}
+\chapter{Third}\label{ch:3}\filler{80}
+\chapter{Fourth}\label{ch:4}\filler{80}
+\printindex
+\end{document}

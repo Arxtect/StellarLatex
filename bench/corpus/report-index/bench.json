@@ -1,0 +1,1 @@
+{ "engine": "pdftex", "main": "main.tex", "edit": { "path": "main.tex", "from": "\\chapter{Third}", "to": "\\chapter{Third part}" } }

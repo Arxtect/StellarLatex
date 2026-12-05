@@ -1,0 +1,47 @@
+\documentclass{beamer}
+\usetheme{Madrid}
+\usecolortheme{beaver}
+\usepackage{tikz}
+\usepackage{booktabs}
+\title{Benchmark Slides}
+\author{Bench Corpus}
+\date{5 December 2026}
+\begin{document}
+\begin{frame}\titlepage\end{frame}
+\begin{frame}{Outline}\tableofcontents\end{frame}
+\section{Motivation}
+\begin{frame}{Why}
+  \begin{itemize}
+    \item<1-> Compiling in the browser keeps files local.
+    \item<2-> Startup time matters for every session.
+    \item<3-> Recompiles should feel instant.
+  \end{itemize}
+\end{frame}
+\begin{frame}{A diagram}
+  \begin{tikzpicture}
+    \foreach \i in {0,...,5} \node[draw, circle, fill=red!\the\numexpr\i*15\relax] at (\i*1.6,0) {\i};
+    \foreach \i in {0,...,4} \draw[->] (\i*1.6+0.4,0) -- (\i*1.6+1.2,0);
+  \end{tikzpicture}
+\end{frame}
+\section{Numbers}
+\begin{frame}{A table}
+  \begin{tabular}{lrr}\toprule Case & Before & After\\\midrule Cold & 10 & 5\\ Warm & 2 & 1\\\bottomrule\end{tabular}
+\end{frame}
+\begin{frame}{Blocks}
+  \begin{block}{Block}Text in a block.\end{block}
+  \begin{alertblock}{Alert}Something to note.\end{alertblock}
+  \begin{exampleblock}{Example}$\sum_{k=1}^n k = \frac{n(n+1)}{2}$\end{exampleblock}
+\end{frame}
+\section{More}
+\begin{frame}{Columns}
+  \begin{columns}
+    \column{0.5\textwidth} Left column with some text that wraps across lines.
+    \column{0.5\textwidth} Right column with an equation $e^{i\pi}+1=0$.
+  \end{columns}
+\end{frame}
+\begin{frame}{Overlays}
+  \only<1>{First}\only<2>{Second}\only<3>{Third}
+  \uncover<2->{Shown from the second slide.}
+\end{frame}
+\begin{frame}{End}Thank you.\end{frame}
+\end{document}

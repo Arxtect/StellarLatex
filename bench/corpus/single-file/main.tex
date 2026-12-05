@@ -1,0 +1,29 @@
+\documentclass{article}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\title{A Single-File Sample}
+\author{Sample Author}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This sample exercises sections, cross references and an inline bibliography.
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+Section~\ref{sec:method} describes the method, and Equation~\eqref{eq:energy}
+states the main result~\cite{einstein1905}.
+
+\section{Method}\label{sec:method}
+\begin{equation}\label{eq:energy}
+  E = mc^2
+\end{equation}
+% A commented-out reference must not count: \ref{sec:missing}
+
+\subsection{Details}\label{sec:details}
+See Section~\ref{sec:intro}.
+
+\begin{thebibliography}{1}
+\bibitem{einstein1905} A.~Einstein. Zur Elektrodynamik bewegter K\"orper. 1905.
+\end{thebibliography}
+\end{document}

@@ -1,0 +1,12 @@
+\documentclass{article}
+\usepackage{graphicx}
+\begin{document}
+\section{Broken}\label{sec:dup}
+\input{sections/present}
+\input{sections/absent}
+\includegraphics{figures/missing.png}
+See Section~\ref{sec:nowhere} and~\cite{ghost2021,real2020}.
+\undefinedcommand
+\bibliographystyle{plain}
+\bibliography{refs}
+\end{document}

@@ -1,0 +1,54 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{cleveref}
+\graphicspath{{figures/}}
+\title{Compiling \LaTeX{} in the Browser}
+\author{\IEEEauthorblockN{Bench Corpus}\IEEEauthorblockA{Example Lab}}
+\begin{document}
+\maketitle
+\begin{abstract}
+We describe a sample conference paper used to measure compile times. It cites
+references through BibTeX, uses cross references, a table and a figure.
+\end{abstract}
+\section{Introduction}\label{sec:intro}
+Typesetting systems~\cite{knuth1984,lamport1994} are widely used. Later work
+studied hyphenation~\cite{liang1983}, line breaking~\cref{eq:badness} and
+fonts~\cite{knuth1986mf}. \Cref{sec:method} gives the method and
+\cref{tab:results} the results.
+\section{Method}\label{sec:method}
+The badness of a line with stretch ratio $r$ is
+\begin{equation}\label{eq:badness}
+  b(r) = \min\bigl(10000, \lfloor 100 r^3 + 0.5 \rfloor\bigr),
+\end{equation}
+and the demerits are $d = (l + b)^2$, see~\cite{knuth1981breaking}.
+\Cref{fig:plot} shows a plot.
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.6\columnwidth]{plot}
+  \caption{An included raster image.}\label{fig:plot}
+\end{figure}
+\section{Results}\label{sec:results}
+\begin{table}[t]
+  \centering
+  \caption{Example numbers.}\label{tab:results}
+  \begin{tabular}{lrr}
+    \toprule
+    Engine & Pages & Time (s) \\
+    \midrule
+    pdfTeX & 12 & 0.8 \\
+    XeTeX & 12 & 1.9 \\
+    LuaTeX & 12 & 2.7 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+More references: \cite{mittelbach2004,goossens1997,oetiker1995,beebe2004,
+hagen2004,haralambous2007,eijkhout1992}.
+\section{Conclusion}
+\textcolor{blue}{Done.} See \url{https://example.org}.
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+\end{document}
