@@ -1,0 +1,24 @@
+\documentclass[UTF8]{ctexart}
+\title{长篇中文排版}
+\author{基准语料}
+\date{2026年12月5日}
+\newcount\para
+\newcommand\filler[1]{%
+  \para=0
+  \loop\ifnum\para<#1
+    \advance\para by 1
+    第\the\para{}段：中文排版需要处理标点挤压、行首行尾禁则以及中西文之间的间距。
+    浏览器中的编译器会把每一段文字交给排版引擎，引擎再调用字形整形库确定每个字的位置，
+    因此长篇文档能够反映整形与断行的开销。Mixed English words such as TeX, PDF and
+    WebAssembly appear between Chinese characters to exercise the inter-script spacing.
+    这一段还包含一些数字，例如 2026 年、3.14 和 $x^2+y^2=z^2$。\par
+  \repeat}
+\begin{document}
+\maketitle
+\tableofcontents
+\section{引言}\label{sec:intro}\filler{40}
+\section{方法}\label{sec:method}参见第~\ref{sec:intro}~节。\filler{60}
+\subsection{细节}\filler{40}
+\section{结果}\filler{60}
+\section{结论}\filler{20}
+\end{document}

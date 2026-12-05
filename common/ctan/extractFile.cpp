@@ -112,4 +112,62 @@ bool xz(const char* archive_path, const char* output_path) {
 bool xz(std::string archive_path, std::string output_path) {
 	return xz(archive_path.c_str(), output_path.c_str());
 }
+
+bool unxz_file(const std::string& archive_path, const std::string& output_path) {
+	struct archive* a = archive_read_new();
+	archive_read_support_filter_xz(a);
+	archive_read_support_format_raw(a);
+	struct archive_entry* entry;
+	if (archive_read_open_filename(a, archive_path.c_str(), 65536) != ARCHIVE_OK ||
+		archive_read_next_header(a, &entry) != ARCHIVE_OK) {
+		archive_read_free(a);
+		return false;
+	}
+	FILE* fp = fopen(output_path.c_str(), "wb");
+	if (fp == nullptr) {
+		archive_read_free(a);
+		return false;
+	}
+	const void* buff;
+	size_t		size;
+	la_int64_t	offset;
+	int			r;
+	bool		ok = true;
+	while ((r = archive_read_data_block(a, &buff, &size, &offset)) == ARCHIVE_OK) {
+		if (fwrite(buff, 1, size, fp) != size) {
+			ok = false;
+			break;
+		}
+	}
+	ok = ok && r == ARCHIVE_EOF;
+	archive_read_free(a);
+	ok = (fclose(fp) == 0) && ok;
+	if (!ok) remove(output_path.c_str());
+	return ok;
+}
+
+bool tar(const std::string& tar_path, const std::string& target_file,
+		 const std::string& output_path) {
+	struct archive* a = archive_read_new();
+	archive_read_support_format_tar(a);
+	struct archive_entry* entry;
+	if (archive_read_open_filename(a, tar_path.c_str(), 10240) != ARCHIVE_OK) {
+		archive_read_free(a);
+		return false;
+	}
+	bool found = false;
+	bool ok	   = false;
+	while (archive_read_next_header(a, &entry) == ARCHIVE_OK) {
+		if (strcmp(archive_entry_pathname(entry), target_file.c_str()) == 0) {
+			found = true;
+			archive_entry_set_pathname(entry, output_path.c_str());
+			ok = archive_read_extract(a, entry, 0) == ARCHIVE_OK;
+			break;
+		}
+		archive_read_data_skip(a);
+	}
+	archive_read_free(a);
+	if (!found) std::cerr << "File not found in archive: " << target_file << std::endl;
+	return ok;
+}
 }  // namespace extractor

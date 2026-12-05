@@ -1,0 +1,55 @@
+\documentclass{article}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,decorations.pathmorphing,calc,patterns}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\date{5 December 2026}
+\title{Plots and Diagrams}
+\author{Bench Corpus}
+\begin{document}
+\maketitle
+\section{A flow diagram}
+\begin{tikzpicture}[node distance=12mm and 18mm, box/.style={draw, rounded corners, minimum width=24mm, minimum height=8mm}]
+  \node[box] (src) {Source};
+  \node[box, right=of src] (parse) {Parse};
+  \node[box, right=of parse] (layout) {Layout};
+  \node[box, below=of layout, diamond, aspect=2] (ok) {OK?};
+  \node[box, left=of ok] (pdf) {PDF};
+  \draw[-{Stealth}] (src) -- (parse);
+  \draw[-{Stealth}] (parse) -- (layout);
+  \draw[-{Stealth}] (layout) -- (ok);
+  \draw[-{Stealth}] (ok) -- node[above] {yes} (pdf);
+  \draw[-{Stealth}, decorate, decoration={snake, amplitude=.4mm}] (ok.east) -- ++(10mm,0) |- node[near start, right] {no} (layout.east);
+\end{tikzpicture}
+
+\section{Functions}
+\begin{tikzpicture}
+\begin{axis}[width=0.9\textwidth, height=6cm, xlabel={$x$}, ylabel={$f(x)$}, legend pos=north west, grid=major]
+  \addplot[domain=-3:3, samples=120, thick, blue] {exp(-x^2)};
+  \addplot[domain=-3:3, samples=120, thick, red] {sin(deg(x))/2};
+  \addplot[domain=-3:3, samples=60, only marks, mark size=1pt] {x^3/30};
+  \legend{$e^{-x^2}$, $\sin(x)/2$, $x^3/30$}
+\end{axis}
+\end{tikzpicture}
+
+\begin{tikzpicture}
+\begin{axis}[view={60}{30}, width=0.8\textwidth, colormap/viridis]
+  \addplot3[surf, domain=-2:2, samples=28] {exp(-x^2-y^2)*cos(deg(2*x))};
+\end{axis}
+\end{tikzpicture}
+
+\section{Bars}
+\begin{tikzpicture}
+\begin{axis}[ybar, symbolic x coords={pdfTeX,XeTeX,LuaTeX}, xtick=data, nodes near coords, width=0.7\textwidth, height=5cm]
+  \addplot coordinates {(pdfTeX,3.2) (XeTeX,6.1) (LuaTeX,9.2)};
+\end{axis}
+\end{tikzpicture}
+
+\section{Geometry}
+\foreach \n in {3,...,8} {%
+\begin{tikzpicture}[scale=0.6]
+  \draw[pattern=north east lines] (0,0) circle (1);
+  \foreach \k in {1,...,\n} \draw[thick] ({360/\n*\k}:1) -- ({360/\n*(\k+1)}:1);
+  \node at (0,-1.4) {$n=\n$};
+\end{tikzpicture}\quad}
+\end{document}

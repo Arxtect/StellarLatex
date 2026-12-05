@@ -654,14 +654,33 @@ public:
 		const auto& [filename, index] = findFile(request_name, type);
 		if (filename.empty()) return nullptr;
 		const cppstr packPath = "/tex/pkg/" + pkgList[index] + ".tar.xz";
-		if (fs::exists(packPath) == false) {
+		// The archive decompressed once, kept for packages that provide more
+		// than one file. Finding an entry in the .tar.xz means decompressing
+		// every entry before it, again for each file a package (e.g. pgf, with
+		// ~500 files) provides; in the plain .tar, skipping an entry is a seek.
+		const cppstr tarPath = "/tex/pkg/" + pkgList[index] + ".tar";
+		const cppstr outPath = "/tex/" + filename;
+		if (fs::exists(tarPath)) {
+			if (extractor::tar(tarPath, filename, outPath)) return strdup(outPath.c_str());
+			return nullptr;
+		}
+		// An archive already here has provided a file before: decompress it
+		// for this and later files. The first file of a package is read from
+		// the .tar.xz, so a package that provides one file costs no memory.
+		const bool usedBefore = fs::exists(packPath);
+		if (usedBefore == false) {
 			cppstr reqName = pkgList[index] + ".tar.xz";
 			ctan_get_file(reqName.c_str(), kpse_userdef_pkg_format);
+			if (fs::exists(packPath) == false) return nullptr;
 		}
-		if (fs::exists(packPath) == false) return nullptr;
-		if (extractor::tar_xz(packPath, filename, "/tex/" + filename)) {
-			return strdup(("/tex/" + filename).c_str());
+		if (usedBefore && extractor::unxz_file(packPath, tarPath)) {
+			std::error_code ec;
+			fs::remove(packPath, ec);
+			if (extractor::tar(tarPath, filename, outPath)) return strdup(outPath.c_str());
+			return nullptr;
 		}
+		// First file, or an archive that doesn't decompress whole: as before.
+		if (extractor::tar_xz(packPath, filename, outPath)) return strdup(outPath.c_str());
 		return nullptr;
 	}
 	static std::set<cppstr> blackList;

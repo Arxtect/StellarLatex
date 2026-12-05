@@ -1,0 +1,1 @@
+{ "engine": "xetex", "main": "main.tex", "edit": { "path": "main.tex", "from": "这是一段", "to": "这是另一段" } }
