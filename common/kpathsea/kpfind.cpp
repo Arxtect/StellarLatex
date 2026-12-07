@@ -1006,8 +1006,18 @@ kpse_find_file(const char* _name, kpse_file_format_type format, boolean must_exi
 	cppstr&			latexmkrcPath = ps.latexmkrcPath;
 	if (latexmkrcPath.empty()) latexmkrcPath = workCache.query("latexmkrc");
 	// make return value and make cache
+	// A cached answer stands unless the project added or removed a file this
+	// lookup could find: the name as given or with the format's suffixes
+	// (\input{later} looks for "later", the project gains "later.tex").
+	auto projectChanged = [&]() {
+		if (changed_files.empty()) return false;
+		if (changed_files.count(getFileNameFromPath(name)) != 0) return true;
+		for (const cppstr& fixed : fixExtension(name, format))
+			if (changed_files.count(getFileNameFromPath(fixed)) != 0) return true;
+		return false;
+	};
 	if (auto it = allCache.find(searchKey); it != allCache.end()) {
-		if (changed_files.find(getFileNameFromPath(name)) == changed_files.end()) {
+		if (!projectChanged()) {
 			if (it->second != nullptr)
 				return strdup(it->second);
 			else

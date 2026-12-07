@@ -107,7 +107,11 @@ HashDB::hashDiffer HashDB::operator-(const HashDB& rhs) {
 		if (it == rhs.db.end() || it->second != pair.second) {
 			result.added[pair.first] = pair.second;
 		}
-		if (it == db.end()) {
+		// A new file: lookups cached before it existed (a miss, or a TeX Live
+		// file of the same name) must look again. This compared with the
+		// other map's end() and never matched, so a file added after a
+		// compile that missed it stayed missing until /tmp was emptied.
+		if (it == rhs.db.end()) {
 			changed_files.insert(getFileNameFromPath(pair.first));
 		}
 	}
