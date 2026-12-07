@@ -2,7 +2,10 @@
 // says: console output, messages, the log. For bringing up an engine build.
 //
 //   node bench/debug-engine.mjs --variant optimized --engine luatex \
-//     [--doc lualatex-basic | --format] [--server http://127.0.0.1:8790]
+//     [--doc lualatex-basic | --doc path/to/dir | --format] [--server http://127.0.0.1:8790]
+//
+// --doc names a corpus document or a directory holding the project files;
+// its main file is bench.json's `main` if there is one, else main.tex.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -31,8 +34,9 @@ const { values: args } = parseArgs({
 const files = []
 let main = 'main.tex'
 if (args.doc) {
-  const dir = path.join(here, 'corpus', args.doc)
-  main = JSON.parse(fs.readFileSync(path.join(dir, 'bench.json'), 'utf8')).main
+  const dir = args.doc.includes('/') ? path.resolve(args.doc) : path.join(here, 'corpus', args.doc)
+  const config = path.join(dir, 'bench.json')
+  if (fs.existsSync(config)) main = JSON.parse(fs.readFileSync(config, 'utf8')).main
   const walk = rel => {
     for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name
