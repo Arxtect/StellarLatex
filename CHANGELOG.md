@@ -8,7 +8,9 @@ Notable changes. The format follows
 ### Added
 
 - LuaTeX engine (LuaHBTeX 1.24.0, built from TeX Live sources),
-  experimental: `stellarlatexluatex.{js,wasm}`.
+  experimental: `stellarlatexluatex.{js,wasm}`. Fonts are found by family
+  name from the TeX Live server's font list; Lua's `zip` and `fontloader`
+  libraries are included.
 - `js/StellarLatexEngine.js`: a promise-based JavaScript API for the
   engine workers, with TypeScript types.
 - Documentation: architecture, worker protocol, TeX Live server protocol.

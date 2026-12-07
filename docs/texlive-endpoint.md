@@ -42,6 +42,7 @@ All requests are synchronous `GET`s from the worker:
 | `<engine>/99/<package>.tar.xz`       | the files `tlpkg.txt` lists for that package, flat, in that order |
 | `<engine>/99/vfpkg.txt`              | xz-compressed list of virtual font (`.vf`) file names     |
 | `<engine>/11/pdftex.map`             | the font map pdfTeX and xdvipdfmx read                   |
+| `<engine>/26/xetexfontlist.txt`      | xz-compressed index of fonts by name, for XeTeX and LuaTeX (`\setmainfont{TeX Gyre Termes}`): per face its file, names, weight, width, slant, style bits and optical size range, in the format `XeTeXFontMgr_FC.cpp` reads; [`bench/lib/fontlist.mjs`](../bench/lib/fontlist.mjs) writes one |
 
 A file that `tlpkg.txt` lists is taken from its package's archive, which is
 downloaded once per worker; anything else is requested by name.

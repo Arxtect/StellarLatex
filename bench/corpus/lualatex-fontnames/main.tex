@@ -1,0 +1,25 @@
+\documentclass{article}
+\usepackage{fontspec}
+% Fonts by family and full name, from the TeX Live server's font list.
+\setmainfont{TeX Gyre Termes}
+\setsansfont{TeX Gyre Heros}
+\newfontfamily\lmr{Latin Modern Roman}
+\newfontfamily\song{FandolSong}
+\title{Fonts by Name}
+\author{Bench Corpus}
+\date{7 December 2026}
+\begin{document}
+\maketitle
+\section{Styles}
+Regular, \textbf{bold}, \textit{italic} and \textbf{\textit{bold italic}}
+TeX Gyre Termes; \textsf{TeX Gyre Heros, \textbf{bold}}.
+
+\section{Optical sizes}
+{\lmr Latin Modern Roman at ten points, \fontsize{17}{20}\selectfont and at
+seventeen.}
+
+\section{Chinese}
+{\song 这段中文使用 Fandol 宋体排版。}
+
+The method is simple.
+\end{document}

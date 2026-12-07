@@ -136,6 +136,17 @@ set(LUATEX_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/kpse_shim.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/stubs.c
 )
+# Lua code run at startup (src/luatexwasm.c), compiled into the engine.
+set(FONTNAMES_LUA_H ${CMAKE_CURRENT_BINARY_DIR}/fontnames_lua.h)
+add_custom_command(
+    OUTPUT ${FONTNAMES_LUA_H}
+    COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_CURRENT_SOURCE_DIR}/lua/fontnames.lua
+            -DOUT=${FONTNAMES_LUA_H} -DNAME=fontnames_lua -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/embed.cmake
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/lua/fontnames.lua ${CMAKE_CURRENT_SOURCE_DIR}/tools/embed.cmake
+    COMMENT "Embedding lua/fontnames.lua"
+)
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/src/luatexwasm.c PROPERTIES OBJECT_DEPENDS ${FONTNAMES_LUA_H})
+
 add_library(luatexcore STATIC ${LUATEX_SOURCES})
 target_compile_options(luatexcore PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/config/luatexwasm-prefix.h)
 target_compile_definitions(luatexcore PRIVATE
@@ -153,6 +164,7 @@ target_compile_definitions(luatexcore PRIVATE
     LUA_FF_LIB=1
 )
 target_include_directories(luatexcore PRIVATE
+    ${CMAKE_CURRENT_BINARY_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/config
     ${MPLIB_OUT}
     ${TL}/texk

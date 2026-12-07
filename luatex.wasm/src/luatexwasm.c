@@ -10,6 +10,8 @@
 #include "lua/luatex-api.h"
 #include <setjmp.h>
 
+#include "fontnames_lua.h" /* lua/fontnames.lua, embedded by CMakeLists.txt */
+
 /* Set by the controller: the main file name, or "*lualatex.ini" to dump
  * the format. */
 const char *bootstrapcmd;
@@ -110,6 +112,17 @@ void setupboundvariable(integer *var, const_string var_name, integer dflt)
     }
 }
 
+/* Lua code that adapts TeX Live's Lua packages to the worker, run once the
+ * Lua state exists and before any TeX code. */
+static void run_startup_lua(void)
+{
+    if (luaL_loadbuffer(Luas, fontnames_lua, sizeof(fontnames_lua) - 1, "=fontnames.lua") != 0
+        || lua_pcall(Luas, 0, 0, 0) != 0) {
+        fprintf(stderr, "fontnames.lua: %s\n", lua_tostring(Luas, -1));
+        lua_pop(Luas, 1);
+    }
+}
+
 int _compile(void)
 {
     static char *args[16];
@@ -134,6 +147,7 @@ int _compile(void)
     exit_code = 0;
     if (setjmp(jmpenv) == 0) {
         lua_initialize(n, args);
+        run_startup_lua();
         main_body();
     }
     bootstrapcmd = NULL;

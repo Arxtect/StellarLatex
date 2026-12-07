@@ -148,8 +148,6 @@ incrementally. [CONTRIBUTING.md](CONTRIBUTING.md) covers testing changes.
 
 pdfTeX and XeTeX are mature. LuaTeX is new and has known gaps:
 
-- Fonts are found by file name (`\setmainfont{lmroman10-regular.otf}`), not
-  by family name: luaotfload has no font name database in the worker.
 - The TeX Live server must serve a `lualatex` format made by the same
   engine build.
 - Lua's `ffi` (it generates machine code at run time) and `socket` (no
