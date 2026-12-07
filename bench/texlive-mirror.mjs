@@ -27,6 +27,17 @@ import { fontRecords, formatFontList } from './lib/fontlist.mjs'
 
 const execFile = promisify(execFileCb)
 
+/** tar flags for a ustar archive owned by 0:0, for GNU tar (Linux) or bsdtar (macOS). */
+let ownerZero
+function ownerZeroFlags() {
+  ownerZero ??= execFile('tar', ['--version']).then(({ stdout }) =>
+    /GNU tar/.test(stdout)
+      ? ['--format=ustar', '--owner=0', '--group=0', '--numeric-owner']
+      : ['--format', 'ustar', '--uid', '0', '--gid', '0'],
+  )
+  return ownerZero
+}
+
 /**
  * TeX Live packages whose OpenType/TrueType fonts the synthesized
  * xetexfontlist.txt indexes. The endpoint's list covers all of TeX Live;
@@ -290,7 +301,7 @@ export class TexliveMirror {
     }
     const tarFile = path.join(flat, '..', `${path.basename(flat)}.tar`)
     // ustar, numeric owner 0, like the endpoint's archives.
-    await execFile('tar', ['--format', 'ustar', '--uid', '0', '--gid', '0', '-cf', tarFile, '-C', flat, ...present])
+    await execFile('tar', [...(await ownerZeroFlags()), '-cf', tarFile, '-C', flat, ...present])
     await execFile('xz', ['-6', '-T1', '-f', tarFile])
     const body = await fsp.readFile(`${tarFile}.xz`)
     await fsp.rm(flat, { recursive: true })
