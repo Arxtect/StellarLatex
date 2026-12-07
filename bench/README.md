@@ -67,9 +67,11 @@ engine is unchanged, so they load in each.
   branch's own port (`luatex.wasm/`), built only as `optimized`: there is no
   earlier LuaTeX build to compare with, so the `lualatex-*` documents are
   timed and checked against themselves.
-- XeTeX finds fonts by file name only: the endpoint's `xetexfontlist.txt`
-  can't be reproduced, so the corpus names font files. LuaTeX likewise:
-  luaotfload has no font name database in the worker.
+- Fonts by name: the endpoint's `xetexfontlist.txt` indexes all of TeX
+  Live's fonts; the mirror builds one from a few font packages
+  (`FONTLIST_PACKAGES` in `texlive-mirror.mjs`: Latin Modern, TeX Gyre,
+  Fandol, Libertinus, STIX Two, Source Code Pro). Documents that name
+  other families find them by file name only.
 - TeX Live 2025 stands in for the endpoint's 2025-11-20 snapshot where the
   endpoint didn't answer; every variant gets the same files.
 
