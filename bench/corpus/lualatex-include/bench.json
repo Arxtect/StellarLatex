@@ -1,0 +1,1 @@
+{ "engine": "luatex", "main": "main.tex", "edit": { "path": "chapters/method.tex", "from": "The method is simple", "to": "The method is plain" } }

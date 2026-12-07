@@ -31,6 +31,9 @@ Notable changes. The format follows
 
 - A file added to the project after a compile that looked for it and
   didn't find it was never read until the cache was cleared.
+- LuaTeX stopped with "I can't write on file `chapters/intro.aux'" on
+  `\include{chapters/intro}`: it now creates the folders of a file it
+  writes in the output folder, as pdfTeX and XeTeX do.
 
 ## [1.0] - 2026-02-14
 
