@@ -492,6 +492,9 @@ std::set<cppstr> web_301 = {
 	"26@ustmry.fd",
 	"26@ustmry.fdx",
 	"26@utt.cmap"};
+#elif defined(LUATEXWASM)
+// Files LuaTeX asks for that no endpoint has; none known yet.
+std::set<cppstr> web_301 = {};
 #else
 #	error "Unknown TeX engine"
 #endif
@@ -502,6 +505,16 @@ static uint32_t simpleHash(const std::string& filePath) {
 	char		   byte;
 	while (file.get(byte)) { hash = (hash * seed) + static_cast<uint8_t>(byte); }
 	return hash;
+}
+
+// Like std::filesystem::exists, but asks the in-memory file system directly
+// (pre.js, wasmPathKind): through the syscalls every miss throws and catches
+// a JS exception, and a cold compile checks a few thousand missing paths.
+extern "C" int wasm_path_kind_js(const char* path);
+static bool pathExists(const cppstr& path) {
+	const int kind = wasm_path_kind_js(path.c_str());
+	if (kind >= 0) return kind != 0;
+	return std::filesystem::exists(path);
 }
 
 template <typename... Args>
@@ -660,18 +673,18 @@ public:
 		// ~500 files) provides; in the plain .tar, skipping an entry is a seek.
 		const cppstr tarPath = "/tex/pkg/" + pkgList[index] + ".tar";
 		const cppstr outPath = "/tex/" + filename;
-		if (fs::exists(tarPath)) {
+		if (pathExists(tarPath)) {
 			if (extractor::tar(tarPath, filename, outPath)) return strdup(outPath.c_str());
 			return nullptr;
 		}
 		// An archive already here has provided a file before: decompress it
 		// for this and later files. The first file of a package is read from
 		// the .tar.xz, so a package that provides one file costs no memory.
-		const bool usedBefore = fs::exists(packPath);
+		const bool usedBefore = pathExists(packPath);
 		if (usedBefore == false) {
 			cppstr reqName = pkgList[index] + ".tar.xz";
 			ctan_get_file(reqName.c_str(), kpse_userdef_pkg_format);
-			if (fs::exists(packPath) == false) return nullptr;
+			if (pathExists(packPath) == false) return nullptr;
 		}
 		if (usedBefore && extractor::unxz_file(packPath, tarPath)) {
 			std::error_code ec;
@@ -684,6 +697,7 @@ public:
 		return nullptr;
 	}
 	static std::set<cppstr> blackList;
+	bool					ready() const { return initialized; }
 
 private:
 	void loadTLPKG() {
@@ -750,6 +764,7 @@ public:
 		if (end_is_vf == false && end_is_fontspec == false) return true;
 		return avaliableVFFile.find(filename) != avaliableVFFile.end();
 	}
+	bool ready() const { return !avaliableVFFile.empty(); }
 
 private:
 	void loadVFPKG() {
@@ -780,6 +795,11 @@ public:
 	static cppstr				 name;
 	static kpse_file_format_type type;
 	static bool					 success;
+	static void					 reset() {
+		 name	 = "";
+		 type	 = kpse_userdef_pkg_format;
+		 success = true;
+	}
 
 private:
 	cppstr				  name_;
@@ -791,14 +811,88 @@ kpse_file_format_type Recorder::type	= kpse_userdef_pkg_format;
 bool				  Recorder::success = true;
 std::set<cppstr>	  PackageManager::blackList;
 
+namespace {
+// What lookups learn about the project during one pass. Every pass used to
+// start from the memory image taken when the worker started, so this was
+// rebuilt each time; a pass that starts from the format snapshot (see
+// texmfmp.c) drops it with kpse_wasm_new_pass() to get the same behaviour.
+struct PassState {
+	FileQueryCache					 workCache;
+	SearchCache						 allCache;
+	cppstr							 latexmkrcPath = workCache.query(".latexmkrc");
+	std::unique_ptr<LatexmkrcParser> latexmkrc;
+	bool							 mainDirKnown = false;
+	cppstr							 mainWorkDirStr;
+	bool							 mainIsCur = false;
+};
+PassState* pass_ = nullptr;
+PassState& pass() {
+	if (pass_ == nullptr) pass_ = new PassState();
+	return *pass_;
+}
+// The TeX Live package and virtual font lists: the same files for the whole
+// session, so a pass that starts from the snapshot keeps them once loaded.
+PackageManager* pkgMgr_ = nullptr;
+VFFileSupport*	vfmgr_	= nullptr;
+PackageManager& pkgMgr() {
+	if (pkgMgr_ == nullptr) pkgMgr_ = new PackageManager();
+	return *pkgMgr_;
+}
+VFFileSupport& vfmgr() {
+	if (vfmgr_ == nullptr) vfmgr_ = new VFFileSupport();
+	return *vfmgr_;
+}
+}  // namespace
+extern "C" void ctan_reset_cache(void);
+
+extern "C" void kpse_wasm_new_pass(void) {
+	delete pass_;
+	pass_ = nullptr;
+	Recorder::reset();
+	if (pkgMgr_ != nullptr && !pkgMgr_->ready()) {
+		delete pkgMgr_;
+		pkgMgr_ = nullptr;
+		PackageManager::blackList.clear();
+	}
+	if (vfmgr_ != nullptr && !vfmgr_->ready()) {
+		delete vfmgr_;
+		vfmgr_ = nullptr;
+	}
+	ctan_reset_cache();
+}
+
+extern bool bbl_required;
+// Calls take() with the lookup state a snapshot should hold: the package
+// lists loaded, and none of this compile's project changes (a pass that
+// starts from the snapshot gets those from the compile it belongs to).
+extern "C" void kpse_wasm_snapshot(void (*take)(void)) {
+	pkgMgr();
+#ifdef PDFTEXWASM
+	vfmgr();
+#endif
+	std::set<cppstr> changed;
+	changed.swap(changed_files);
+	const bool bbl = bbl_required;
+	bbl_required   = false;
+	take();
+	changed_files.swap(changed);
+	bbl_required = bbl;
+}
+
 static cppstr caseExists(const cppstr& filename) {
 	if (filename.empty()) { return {}; }
-	if (std::filesystem::exists(filename)) return filename;
-	if (std::filesystem::exists("/tex/" + filename)) return "/tex/" + filename;
-	if (std::filesystem::exists("/output/" + filename)) return "/output/" + filename;
-	static auto	  mainWorkDir	 = fs::absolute(fs::path(main_entry_file)).parent_path();
-	static cppstr mainWorkDirStr = mainWorkDir.string();
-	static bool	  mainIsCur		 = (mainWorkDir == fs::current_path());
+	if (pathExists(filename)) return filename;
+	if (pathExists("/tex/" + filename)) return "/tex/" + filename;
+	if (pathExists("/output/" + filename)) return "/output/" + filename;
+	PassState& ps = pass();
+	if (!ps.mainDirKnown) {
+		auto mainWorkDir  = fs::absolute(fs::path(main_entry_file)).parent_path();
+		ps.mainWorkDirStr = mainWorkDir.string();
+		ps.mainIsCur	  = (mainWorkDir == fs::current_path());
+		ps.mainDirKnown	  = true;
+	}
+	const cppstr& mainWorkDirStr = ps.mainWorkDirStr;
+	const bool	  mainIsCur		 = ps.mainIsCur;
 	size_t		  last_slash	 = filename.find_last_of('/');
 	cppstr		  dir_path, base_name;
 	if (last_slash == cppstr::npos) {
@@ -875,8 +969,7 @@ kpse_find_file(const char* _name, kpse_file_format_type format, boolean must_exi
 		if (filename.find("/") != cppstr::npos) return false;
 		if (mainEntryLike(filename) == true) return false;
 #ifdef PDFTEXWASM
-		static VFFileSupport vfmgr;
-		if (vfmgr.checkVFFile(filename) == false) return false;
+		if (vfmgr().checkVFFile(filename) == false) return false;
 #elif defined(XETEXWASM)
 		/* 获取 filename 文件格式，拒绝某些特定格式 */
 		if (size_t pos = filename.find_last_of("."); pos != std::string::npos) {
@@ -910,13 +1003,24 @@ kpse_find_file(const char* _name, kpse_file_format_type format, boolean must_exi
 #endif
 	if (name.empty()) return recorder.failed();
 	const cppstr		  searchKey = std::to_string(format) + '@' + name;
-	static FileQueryCache workCache;
-	static SearchCache	  allCache;
-	static cppstr		  latexmkrcPath = workCache.query(".latexmkrc");
+	PassState&		ps			  = pass();
+	FileQueryCache& workCache	  = ps.workCache;
+	SearchCache&	allCache	  = ps.allCache;
+	cppstr&			latexmkrcPath = ps.latexmkrcPath;
 	if (latexmkrcPath.empty()) latexmkrcPath = workCache.query("latexmkrc");
 	// make return value and make cache
+	// A cached answer stands unless the project added or removed a file this
+	// lookup could find: the name as given or with the format's suffixes
+	// (\input{later} looks for "later", the project gains "later.tex").
+	auto projectChanged = [&]() {
+		if (changed_files.empty()) return false;
+		if (changed_files.count(getFileNameFromPath(name)) != 0) return true;
+		for (const cppstr& fixed : fixExtension(name, format))
+			if (changed_files.count(getFileNameFromPath(fixed)) != 0) return true;
+		return false;
+	};
 	if (auto it = allCache.find(searchKey); it != allCache.end()) {
-		if (changed_files.find(getFileNameFromPath(name)) == changed_files.end()) {
+		if (!projectChanged()) {
 			if (it->second != nullptr)
 				return strdup(it->second);
 			else
@@ -924,8 +1028,8 @@ kpse_find_file(const char* _name, kpse_file_format_type format, boolean must_exi
 		}
 	}
 	if (latexmkrcPath.size() != 0) {
-		static LatexmkrcParser parser(latexmkrcPath);
-		auto				   data = parser.query(name);
+		if (!ps.latexmkrc) ps.latexmkrc = std::make_unique<LatexmkrcParser>(latexmkrcPath);
+		auto data = ps.latexmkrc->query(name);
 		// todo: the parser query arg2
 		if (data.size() != 0) return allCache.addCache(searchKey, data[0].second);
 	}
@@ -958,8 +1062,7 @@ kpse_find_file(const char* _name, kpse_file_format_type format, boolean must_exi
 		if (no_suffix_path.empty()) no_suffix_path = std::move(workQuert1);
 	}
 	// try to find in remote
-	static PackageManager pkgMgr;
-	if (char* remote1 = pkgMgr.getFile(name, format); remote1 != nullptr)
+	if (char* remote1 = pkgMgr().getFile(name, format); remote1 != nullptr)
 		return allCache.addCache(searchKey, remote1);
 	if (web_301.find(searchKey) == web_301.end() && checkWebEntry(name)) {
 		if (char* remote2 = ctan_get_file(name.c_str(), format); remote2 != nullptr)

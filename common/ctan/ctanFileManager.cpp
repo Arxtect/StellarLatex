@@ -86,6 +86,18 @@ static uint32_t simpleHash(const std::string& filePath) {
 	return hash;
 }
 
+// Answers of the TeX Live endpoint during one pass (kpse_wasm_new_pass drops
+// it, as a pass that started from a fresh memory image would).
+static unordered_map<cppstr, char*>* ctan_cache_ = nullptr;
+static unordered_map<cppstr, char*>& ctan_cache_map() {
+	if (ctan_cache_ == nullptr) ctan_cache_ = new unordered_map<cppstr, char*>();
+	return *ctan_cache_;
+}
+extern "C" void ctan_reset_cache(void) {
+	delete ctan_cache_;
+	ctan_cache_ = nullptr;
+}
+
 extern "C" char* ctan_get_file(cstr request_name, kpse_file_format_type type) {
 	namespace fs = std::filesystem;
 	// xz compressed file
@@ -105,9 +117,9 @@ extern "C" char* ctan_get_file(cstr request_name, kpse_file_format_type type) {
 		else { return nullptr; }
 	}
 	// END TODO
-	static unordered_map<cppstr, char*> ctan_cache;
-	static std::mutex					cache_mutex;
-	constexpr size_t					MAX_CACHE_SIZE = 1000;
+	unordered_map<cppstr, char*>& ctan_cache = ctan_cache_map();
+	static std::mutex			  cache_mutex;
+	constexpr size_t			  MAX_CACHE_SIZE = 1000;
 	const cppstr cache_key = std::to_string(static_cast<int>(type)) + "/" + request_name;
 
 	// cache search

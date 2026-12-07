@@ -34,6 +34,11 @@ set(LINKER_FLAGS
     -sNO_EXIT_RUNTIME=1
     -sEXPORTED_RUNTIME_METHODS=["cwrap"]
     -sALLOW_MEMORY_GROWTH=1
+    # xdvipdfmx's font map table, preloaded into the format snapshot (dpxpreload.c)
+    -Wl,--wrap=pdf_init_fontmaps,--wrap=pdf_close_fontmaps,--wrap=pdf_load_fontmap_file
+    -Wl,--wrap=pdf_lookup_fontmap_record,--wrap=pdf_insert_native_fontmap_record
+    -Wl,--wrap=pdf_insert_fontmap_record,--wrap=pdf_append_fontmap_record
+    -Wl,--wrap=pdf_remove_fontmap_record,--wrap=sfd_get_subfont_ids,--wrap=WARN
 )
 string(REPLACE ";" " " LINKER_FLAGS_STR "${LINKER_FLAGS}")
 set(CMAKE_EXE_LINKER_FLAGS "${LINKER_FLAGS_STR}")
@@ -72,6 +77,7 @@ file(GLOB_RECURSE XETEXSOURCES
     xetexdir/image/jpegimage.c
     xetexdir/image/pngimage.c
     xetexdir/trans.c
+    dpxpreload.c
 )
 
 #  SET CMAKE PROJECT

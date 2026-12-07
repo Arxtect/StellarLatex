@@ -26,4 +26,8 @@ if [ ! -d libxpdf/repo/xpdf ]; then
   mkdir -p libxpdf/repo
   curl -fsSL https://dl.xpdfreader.com/old/xpdf-4.05.tar.gz | tar -xz -C libxpdf/repo --strip-components 1
 fi
+if [ ! -f luatex/repo/texk/web2c/luatexdir/luatex.c ] || [ ! -d luatex/repo/texk/kpathsea ] ||
+   [ ! -f luatex/repo/libs/zziplib/zziplib-src/zzip/zip.c ]; then
+  "$root/tools/fetch-luatex.sh"
+fi
 echo "Sources ready in $root/3rdparty"

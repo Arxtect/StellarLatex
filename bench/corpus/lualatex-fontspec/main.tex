@@ -1,0 +1,33 @@
+\documentclass{article}
+\usepackage{fontspec}
+\usepackage{unicode-math}
+% By file name, as in xetex-fontspec.
+\setmainfont{lmroman10-regular.otf}[
+  BoldFont=lmroman10-bold.otf,
+  ItalicFont=lmroman10-italic.otf,
+  BoldItalicFont=lmroman10-bolditalic.otf,
+  SmallCapsFont=lmromancaps10-regular.otf]
+% TeX Gyre by file name, with a feature only luaotfload's node mode has.
+\newfontfamily\heros{texgyreheros-regular.otf}[Ligatures=TeX]
+\setmathfont{latinmodern-math.otf}
+\usepackage{hyperref}
+\title{OpenType Text with Lua\TeX}
+\author{Bench Corpus}
+\date{7 December 2026}
+\begin{document}
+\maketitle
+\section{Text}
+Ünïcödé text: naïve café, smørrebrød; ligatures like ffi and ffl.
+Small caps: \textsc{Small Capitals}. \emph{Italic text} and
+\textbf{bold text} come from the same family. {\heros A sans serif line
+from TeX Gyre Heros --- with TeX ligatures.}
+\section{Math}
+\[ \int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}, \qquad
+   \sum_{n\ge1} \frac{1}{n^2} = \frac{\pi^2}{6}, \qquad
+   ∀ε>0\ ∃δ>0 \]
+\section{More text}
+\newcount\i \i=0
+\loop\ifnum\i<40 \advance\i by 1
+The quick brown fox jumps over the lazy dog, paragraph \the\i. \par
+\repeat
+\end{document}

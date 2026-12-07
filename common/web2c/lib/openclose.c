@@ -77,7 +77,8 @@ boolean open_input(FILE **f_ptr, int filefmt, const_string fopen_mode) {
   if (output_directory && !kpse_absolute_p(nameoffile + 1, false)) {
 
     fname = concat3(output_directory, "/", nameoffile + 1);
-    *f_ptr = fopen(fname, fopen_mode);
+    if (wasm_path_kind_js(fname) != 0) /* most files aren't there */
+      *f_ptr = fopen(fname, fopen_mode);
 
     /*
         if fname is a directory, discard it.

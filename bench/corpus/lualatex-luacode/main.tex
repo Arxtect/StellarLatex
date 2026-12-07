@@ -1,0 +1,39 @@
+\documentclass{article}
+\usepackage{luacode}
+\usepackage{booktabs}
+\begin{luacode*}
+  function squares(n)
+    for i = 1, n do
+      tex.sprint(string.format("%d & %d & %.4f \\\\", i, i * i, math.sqrt(i)))
+    end
+  end
+\end{luacode*}
+\title{Lua Code in a Document}
+\author{Bench Corpus}
+\date{7 December 2026}
+\begin{document}
+\maketitle
+\section{Squares}
+Squares computed in Lua:
+\begin{center}
+  \begin{tabular}{rrr}
+    \toprule
+    $n$ & $n^2$ & $\sqrt n$ \\
+    \midrule
+    \directlua{squares(12)}
+    \bottomrule
+  \end{tabular}
+\end{center}
+This is Lua\TeX\ \directlua{
+  local v = status.luatex_version
+  tex.sprint(math.floor(v / 100) .. "." .. (v - 100 * math.floor(v / 100)) .. "." .. status.luatex_revision)}
+running \directlua{tex.sprint(_VERSION)}.
+\section{Text from Lua}
+\begin{luacode*}
+  local words = { "alpha", "beta", "gamma", "delta", "epsilon" }
+  for i = 1, 20 do
+    tex.print(string.format("Line %d mentions %s and %s.", i,
+      words[(i % #words) + 1], words[((i * 3) % #words) + 1]))
+  end
+\end{luacode*}
+\end{document}

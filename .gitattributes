@@ -1,0 +1,9 @@
+# Text files are stored and checked out with LF line endings.
+* text=auto eol=lf
+
+*.a      binary
+*.wasm   binary
+*.fmt    binary
+*.png    binary
+*.pdf    binary
+*.xz     binary

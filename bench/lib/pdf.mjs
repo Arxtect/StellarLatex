@@ -11,15 +11,18 @@ export function normalizePdf(b64) {
   // The date sits in a compressed object stream, so its compressed length,
   // and every offset after it, can change by a byte from run to run: the
   // cross-reference stream (offsets only) is left out.
-  s = s.replace(/stream\r?\n([\s\S]*?)\r?\nendstream/g, (m, body, offset, whole) => {
+  s = s.replace(/stream\r?\n([\s\S]*?)(\r?)\nendstream/g, (m, body, cr, offset, whole) => {
     // The stream's dictionary: from its object's `obj` keyword to here.
     const dict = whole.slice(whole.lastIndexOf('obj', offset), offset)
     if (/\/Type\s*\/XRef/.test(dict)) return 'stream\n(xref stream)\nendstream'
-    try {
-      return `stream\n${inflateSync(Buffer.from(body, 'latin1')).toString('latin1')}\nendstream`
-    } catch {
-      return m
+    // A \r before \nendstream is either the end-of-line marker or the
+    // compressed data's last byte (1 stream in 256): try both.
+    for (const data of cr ? [body, body + cr] : [body]) {
+      try {
+        return `stream\n${inflateSync(Buffer.from(data, 'latin1')).toString('latin1')}\nendstream`
+      } catch {}
     }
+    return m
   })
   return s
     .replace(/\/(CreationDate|ModDate)\s*\(D:[^)]*\)/g, '/$1()')

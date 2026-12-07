@@ -7,6 +7,15 @@ mergeInto(LibraryManager.library, {
   },
   prepareExecutionContext_js: function() {
     return prepareExecutionContext();
+  },
+  wasm_fmt_snapshot_js: function(ranges, nranges, end) {
+    saveFormatSnapshot(ranges, nranges, end);
+  },
+  wasm_fmt_drop_js: function() {
+    self.fmtsnap = null;
+  },
+  wasm_path_kind_js: function(path) {
+    return wasmPathKind(UTF8ToString(path));
   }
 });
 

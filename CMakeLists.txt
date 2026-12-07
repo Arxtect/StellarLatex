@@ -6,9 +6,9 @@ include(ExternalProject)
 ## check if emsdk env is set
 if(NOT DEFINED ENV{EMSDK_PATH})
     set(EMSDK_PATH "${CMAKE_SOURCE_DIR}/3rdparty/emsdk" CACHE PATH "EMSDK path (default)")
-    execute_process(COMMAND git clone git@github.com:emscripten-core/emsdk.git ${EMSDK_PATH})
-    execute_process(COMMAND ${EMSDK_PATH}/emsdk install latest)
-    execute_process(COMMAND ${EMSDK_PATH}/emsdk activate latest)
+    execute_process(COMMAND git clone https://github.com/emscripten-core/emsdk.git ${EMSDK_PATH})
+    execute_process(COMMAND ${EMSDK_PATH}/emsdk install 5.0.1)
+    execute_process(COMMAND ${EMSDK_PATH}/emsdk activate 5.0.1)
 endif()
 ## set cmake toolchain
 execute_process(COMMAND ${EMSDK_PATH}/upstream/emscripten/embuilder build zlib libpng icu freetype RESULT_VARIABLE RESULT)
@@ -25,7 +25,7 @@ set(COMMON_CODE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/common)
 # libarchive picks Debug; liblzma decompresses every TeX Live package.
 ExternalProject_Add(
     libgraphite2
-    GIT_REPOSITORY git@github.com:silnrsi/graphite.git
+    GIT_REPOSITORY https://github.com/silnrsi/graphite.git
     GIT_TAG        master # TAG 6768ea92b89ed2505a3624208c42ce05e417496c is avaliable
     SOURCE_DIR     ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/libgraphite2/repo
     BINARY_DIR     ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/libgraphite2/build
@@ -36,7 +36,7 @@ ExternalProject_Add(
 )
 ExternalProject_Add(
     libharfbuzz
-    GIT_REPOSITORY git@github.com:harfbuzz/harfbuzz.git
+    GIT_REPOSITORY https://github.com/harfbuzz/harfbuzz.git
     GIT_TAG        main # e41dc20c1cec30a168028947fdbd90071f6c2967 is possible
     SOURCE_DIR     ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/libharfbuzz/repo
     BINARY_DIR     ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/libharfbuzz/build
@@ -59,7 +59,7 @@ ExternalProject_Add(
 )
 ExternalProject_Add(
     libpplib
-    GIT_REPOSITORY git@github.com:contextgarden/pplib.git
+    GIT_REPOSITORY https://github.com/contextgarden/pplib.git
     GIT_TAG        master # 47faa509c47216a93ffb9cfb62562e88470d4451 is possible
     GIT_CONFIG     "submodule.recurse=false" # disable submodules here
     GIT_SUBMODULES "" # disable submodules here
@@ -82,7 +82,7 @@ ExternalProject_Add(
 )
 ExternalProject_Add(
     liblzma
-    GIT_REPOSITORY git@github.com:tukaani-project/xz.git
+    GIT_REPOSITORY https://github.com/tukaani-project/xz.git
     GIT_TAG        master # TAG a69fbd3aaebc15dc5912e64724e5abfcef09bcdf is avaliable
     SOURCE_DIR     ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/liblzma/repo
     BINARY_DIR     ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/liblzma/build
@@ -93,7 +93,7 @@ ExternalProject_Add(
 )
 ExternalProject_Add(
     libarchive
-    GIT_REPOSITORY git@github.com:libarchive/libarchive.git
+    GIT_REPOSITORY https://github.com/libarchive/libarchive.git
     GIT_TAG        master # TAG 8f49a18f64b42651fac9e7b210a779c076184c53 is avaliable
     SOURCE_DIR     ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/libarchive/repo
     BINARY_DIR     ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/libarchive/build
@@ -104,7 +104,7 @@ ExternalProject_Add(
 )
 ExternalProject_Add(
     libtinyxml2
-    GIT_REPOSITORY git@github.com:leethomason/tinyxml2.git
+    GIT_REPOSITORY https://github.com/leethomason/tinyxml2.git
     GIT_TAG        master # TAG 9148bdf719e997d1f474be6bcc7943881046dba1 is avaliable
     SOURCE_DIR     ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/libtinyxml2/repo
     BINARY_DIR     ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/libtinyxml2/build
@@ -114,10 +114,21 @@ ExternalProject_Add(
     BUILD_COMMAND     ${CMAKE_COMMAND} --build <BINARY_DIR>
 )
 
+# LuaTeX is built from the TeX Live sources (a sparse clone, ~60 MB), which
+# luatex.wasm/CMakeLists.txt lists when it is configured.
+if(NOT EXISTS ${THIRD_PARTY_DIR}/luatex/repo/texk/web2c/luatexdir/luatex.c OR
+   NOT EXISTS ${THIRD_PARTY_DIR}/luatex/repo/libs/zziplib/zziplib-src/zzip/zip.c)
+    execute_process(COMMAND ${CMAKE_SOURCE_DIR}/tools/fetch-luatex.sh ${THIRD_PARTY_DIR}/luatex/repo RESULT_VARIABLE RESULT)
+    if(NOT RESULT EQUAL 0)
+        message(FATAL_ERROR "Failed to fetch the TeX Live sources for LuaTeX")
+    endif()
+endif()
+
 # THEN the projects go
 project(stellarlatex)
 add_subdirectory(xetex.wasm)
 add_subdirectory(pdftex.wasm)
+add_subdirectory(luatex.wasm)
 
 # Convert to correct format
 add_custom_command(
@@ -136,8 +147,17 @@ add_custom_command(
     DEPENDS stellarlatexpdftex
     COMMENT "Running prettier on stellarlatexpdftex.js"
 )
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_SOURCE_DIR}/build/luatex.wasm/luatex.js.prettier
+    COMMAND prettier --tab-width=2 --semi --trailing-comma es5 --write stellarlatexluatex.js
+    COMMAND sed -i "1i/* eslint-disable */" stellarlatexluatex.js
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/build/luatex.wasm
+    DEPENDS stellarlatexluatex
+    COMMENT "Running prettier on stellarlatexluatex.js"
+)
 add_custom_target(post_build_commands ALL
     DEPENDS
         ${CMAKE_CURRENT_SOURCE_DIR}/build/xetex.wasm/xetex.js.prettier
         ${CMAKE_CURRENT_SOURCE_DIR}/build/pdftex.wasm/pdftex.js.prettier
+        ${CMAKE_CURRENT_SOURCE_DIR}/build/luatex.wasm/luatex.js.prettier
 )

@@ -249,10 +249,13 @@ void pdftex_fail(const char *fmt, ...)
 
 /* The output format of this fuction must be the same as pdf_warn in
    pdftex.web! */
+extern boolean fm_preloading, fm_preload_failed;     /* mapfile.c */
 __attribute__ ((format(printf, 1, 2)))
 void pdftex_warn(const char *fmt, ...)
 {
     va_list args;
+    if (fm_preloading)
+        fm_preload_failed = true;
     va_start(args, fmt);
     println();
     println();
@@ -405,7 +408,9 @@ void libpdffinish(void)
     xfree(fb_array);
     xfree(char_array);
     xfree(job_id_string);
-    fm_free();
+    /* WASM: the map trees (~46,000 entries from pdftex.map) are not freed
+       one by one: memory is restored from the format snapshot before the
+       next pass anyway. */
     t1_free();
     enc_free();
     img_free();

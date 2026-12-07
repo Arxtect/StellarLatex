@@ -58,12 +58,51 @@ async function languageDat() {
   return lines.join('\n') + '\n'
 }
 
+/** `execute AddHyphen` fields of the TeX Live 2025 database, quotes kept together. */
+function addHyphenEntries(db) {
+  const entries = []
+  for (const m of db.matchAll(/^execute AddHyphen\s+(.*)$/gm)) {
+    const fields = {}
+    for (const kv of m[1].matchAll(/(\w+)=("[^"]*"|\S*)/g)) fields[kv[1]] = kv[2].replace(/^"(.*)"$/, '$1')
+    entries.push(fields)
+  }
+  return entries
+}
+
+/** language.dat.lua, as `tlmgr generate language.dat.lua` writes it. LuaTeX
+ * formats load hyphenation patterns at run time from what it lists. */
+async function languageDatLua() {
+  await mirror.runfileIndex()
+  const db = fs.readFileSync(path.join(here, '.cache/tl2025/texlive.tlpdb'), 'utf8')
+  const base = await mirror.extractPackage('hyphen-base')
+  const head = fs.readFileSync(path.join(base, 'tex/generic/config/language.us.lua'), 'utf8')
+  const q = s => `'${s}'`
+  const out = [head.trimEnd()]
+  for (const f of addHyphenEntries(db)) {
+    if (f.databases && !f.databases.split(',').includes('lua')) continue
+    if (!f.name || !f.file) continue
+    const synonyms = (f.synonyms ?? '').split(',').filter(Boolean)
+    out.push(`\t['${f.name}'] = {`)
+    out.push(`\t\tloader = ${q(f.file)},`)
+    if (f.lefthyphenmin) out.push(`\t\tlefthyphenmin = ${f.lefthyphenmin},`)
+    if (f.righthyphenmin) out.push(`\t\trighthyphenmin = ${f.righthyphenmin},`)
+    out.push(`\t\tsynonyms = { ${synonyms.map(q).join(', ')} },`)
+    if (f.file_patterns) out.push(`\t\tpatterns = ${q(f.file_patterns)},`)
+    if (f.file_exceptions) out.push(`\t\thyphenation = ${q(f.file_exceptions)},`)
+    if (f.luaspecial) out.push(`\t\tspecial = ${q(f.luaspecial)},`)
+    out.push('\t},')
+  }
+  out.push('}')
+  return out.join('\n') + '\n'
+}
+
 const babel = await mirror.extractPackage('babel')
 const files = [
   { path: 'hyphen.cfg', text: fs.readFileSync(path.join(babel, 'tex/generic/babel/hyphen.cfg'), 'utf8') },
   { path: 'language.dat', text: await languageDat() },
   { path: 'fonttext.cfg', text: '\\input{fonttext.ltx}\n' },
 ]
+if (args.engine === 'luatex') files.push({ path: 'language.dat.lua', text: await languageDatLua() })
 
 const bench = await openBench(args.server)
 const r = await bench.run({

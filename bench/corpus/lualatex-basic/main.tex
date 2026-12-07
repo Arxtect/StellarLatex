@@ -1,0 +1,46 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\title{A Short Paper Typeset with Lua\TeX}
+\author{Bench Corpus}
+\date{7 December 2026}
+\begin{document}
+\maketitle
+\tableofcontents
+\section{Introduction}\label{sec:intro}
+This document uses the default Lua\LaTeX\ fonts, AMS math, a table and
+cross-references (Section~\ref{sec:method}, Table~\ref{tab:results},
+Equation~\eqref{eq:energy}). Ünïcödé input works without inputenc.
+\section{Method}\label{sec:method}
+The method is simple. We minimise
+\begin{equation}\label{eq:energy}
+  E(u) = \int_\Omega \frac12 \lvert \nabla u \rvert^2 - f u \,\mathrm{d}x,
+  \qquad u \in H^1_0(\Omega),
+\end{equation}
+and solve the Euler--Lagrange equation
+\begin{align}
+  -\Delta u &= f && \text{in } \Omega,\\
+  u &= 0 && \text{on } \partial\Omega.
+\end{align}
+\section{Results}
+\begin{table}[h]
+  \centering
+  \begin{tabular}{lrrr}
+    \toprule
+    Mesh & Unknowns & Error & Rate \\
+    \midrule
+    coarse & 1\,024 & $3.1\times10^{-2}$ & --- \\
+    medium & 4\,096 & $7.9\times10^{-3}$ & 1.97 \\
+    fine & 16\,384 & $2.0\times10^{-3}$ & 1.98 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Convergence of the method.}\label{tab:results}
+\end{table}
+\newcount\i \i=0
+\loop\ifnum\i<30 \advance\i by 1
+Paragraph \the\i: the error decreases at the expected rate, as the
+table shows; see also \url{https://www.luatex.org}. \par
+\repeat
+\end{document}

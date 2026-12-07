@@ -4,7 +4,14 @@ const WORKROOT = "/work";
 const OUTPUTROOT = "/output";
 var Module = {};
 self.memlog = "";
+// Memory when the engine started, restored before a pass when there is no
+// format snapshot (see encodeImage).
 self.initmem = undefined;
+// Memory right after the first pass loaded the format (see texmfmp.c): later
+// passes start from it instead of from initmem.
+self.fmtsnap = null;
+// The compile in progress builds a format: it starts from initmem.
+self.buildingFormat = false;
 self.mainfile = "main.tex";
 self.texlive_endpoint = "https://latex.arxtect.cn/latex6/arxtect_version_20251120/";
 self.ctan_mirror = "https://mirrors.ustc.edu.cn/CTAN/";
@@ -52,19 +59,182 @@ function _allocate(content) {
     return res; 
 }
 
+// A memory image: what restoreImage() writes back, as runs over memory
+// [address, length, kind, value]: kind 0 copies `value` bytes from `data`
+// from that offset, kind 1 fills zeros, kind 2 repeats an 8-byte value
+// (BigInt). Most of TeX's memory is zeros or tables of one repeated 8-byte
+// entry (XeTeX's per-character tables cover all of Unicode), so an image
+// holds a fraction of the bytes it restores, and fills are cheaper than
+// copies. `segs`: the [address, length] ranges to keep.
+var IMAGE_CHUNK = 4096;
+function encodeImage(segs) {
+    var buf = wasmMemory.buffer;
+    var src = new Uint8Array(buf);
+    var u32 = new Uint32Array(buf);
+    var u64 = new BigUint64Array(buf);
+    var runs = [];
+    var raw = [];
+    var rawTotal = 0;
+    var add = function(addr, len, kind, value) {
+        var last = runs.length ? runs[runs.length - 1] : null;
+        if (last && last[2] === kind && last[0] + last[1] === addr &&
+            (kind === 1 || (kind === 2 && last[3] === value))) {
+            last[1] += len;
+        } else if (last && kind === 0 && last[2] === 0 && last[0] + last[1] === addr) {
+            last[1] += len;
+            raw.push([addr, len]);
+            rawTotal += len;
+        } else {
+            runs.push([addr, len, kind, kind === 0 ? rawTotal : value]);
+            if (kind === 0) {
+                raw.push([addr, len]);
+                rawTotal += len;
+            }
+        }
+    };
+    for (var i = 0; i < segs.length; i++) {
+        var a = segs[i][0];
+        var end = segs[i][0] + segs[i][1];
+        while (a < end) {
+            var len = Math.min(IMAGE_CHUNK - (a % IMAGE_CHUNK), end - a);
+            var kind = 0;
+            var value = 0;
+            if (len === IMAGE_CHUNK) { /* aligned whole chunk */
+                var w = a >> 2;
+                var n = len >> 2;
+                var k = 0;
+                while (k < n && u32[w + k] === 0) {
+                    k++;
+                }
+                if (k === n) {
+                    kind = 1;
+                } else {
+                    k = 2;
+                    while (k < n && u32[w + k] === u32[w + k - 2]) {
+                        k++;
+                    }
+                    if (k === n) {
+                        kind = 2;
+                        value = u64[a >> 3];
+                    }
+                }
+            }
+            add(a, len, kind, value);
+            a += len;
+        }
+    }
+    var data = new Uint8Array(rawTotal);
+    var at = 0;
+    for (var r = 0; r < raw.length; r++) {
+        data.set(src.subarray(raw[r][0], raw[r][0] + raw[r][1]), at);
+        at += raw[r][1];
+    }
+    return { runs: runs, data: data, bytes: data.length };
+}
+
+function restoreImage(img) {
+    var buf = wasmMemory.buffer;
+    var dst = new Uint8Array(buf);
+    var u64 = null;
+    for (var i = 0; i < img.runs.length; i++) {
+        var run = img.runs[i];
+        if (run[2] === 0) {
+            dst.set(img.data.subarray(run[3], run[3] + run[1]), run[0]);
+        } else if (run[2] === 1) {
+            dst.fill(0, run[0], run[0] + run[1]);
+        } else {
+            u64 = u64 || new BigUint64Array(buf);
+            u64.fill(run[3], run[0] >> 3, (run[0] + run[1]) >> 3);
+        }
+    }
+}
+
 function dumpHeapMemory() {
-    var src = wasmMemory.buffer;
-    var dst = new Uint8Array(src.byteLength);
-    dst.set(new Uint8Array(src));
-    // console.log("Dumping " + src.byteLength);
-    return dst;
+    return encodeImage([[0, wasmMemory.buffer.byteLength]]);
 }
 
 function restoreHeapMemory() {
-    if (self.initmem) {
-        var dst = new Uint8Array(wasmMemory.buffer);
-        dst.set(self.initmem);
+    var snap = self.buildingFormat ? null : self.fmtsnap;
+    if (snap) {
+        restoreImage(snap);
+    } else if (self.initmem) {
+        restoreImage(self.initmem);
     }
+}
+
+// Called by the first pass after the format load: memory below the heap top
+// `end`, except the ranges [start, end) at `ranges` (unused array space).
+function saveFormatSnapshot(ranges, nranges, end) {
+    if (self.fmtsnap || self.buildingFormat) {
+        return;
+    }
+    var u32 = new Uint32Array(wasmMemory.buffer);
+    var skips = [];
+    for (var i = 0; i < nranges; i++) {
+        var a = u32[(ranges >> 2) + 2 * i];
+        var b = u32[(ranges >> 2) + 2 * i + 1];
+        if (b > a) {
+            skips.push([a, b]);
+        }
+    }
+    skips.sort(function(x, y) { return x[0] - y[0]; });
+    var segs = [];
+    var pos = 0;
+    for (var j = 0; j < skips.length && pos < end; j++) {
+        var from = Math.min(skips[j][0], end);
+        if (from > pos) {
+            segs.push([pos, from - pos]);
+        }
+        pos = Math.max(pos, skips[j][1]);
+    }
+    if (end > pos) {
+        segs.push([pos, end - pos]);
+    }
+    self.fmtsnap = encodeImage(segs);
+}
+
+// What `path` (absolute, or relative to the current directory) is, asked of
+// the in-memory file system directly: 1 a regular file, 2 something else,
+// 0 nothing; -1 when this can't tell ("." or "..", a link, not MEMFS). TeX
+// looks in /output for every file it reads and every \pdffilesize-style
+// probe, kpathsea tries several places per lookup, and through the syscalls
+// each miss throws and catches a JS exception.
+function wasmPathKind(path) {
+    if (path === '') {
+        return -1;
+    }
+    if (path.charAt(0) !== '/') {
+        path = FS.cwd() + '/' + path;
+    }
+    var parts = path.split('/');
+    var node = FS.root;
+    for (var i = 0; i < parts.length; i++) {
+        var part = parts[i];
+        if (part === '') {
+            continue;
+        }
+        if (part === '.' || part === '..' || node.mount.type !== MEMFS) {
+            return -1;
+        }
+        if (!FS.isDir(node.mode)) {
+            return 0;
+        }
+        var next = null;
+        for (var n = FS.nameTable[FS.hashName(node.id, part)]; n; n = n.name_next) {
+            if (n.parent.id === node.id && n.name === part) {
+                next = n;
+                break;
+            }
+        }
+        if (!next) {
+            return 0;
+        }
+        node = FS.isMountpoint(next) ? next.mounted.root : next;
+        if (FS.isLink(node.mode)) {
+            return -1;
+        }
+    }
+    return FS.isFile(node.mode) ? 1 : 2;
 }
 
 function closeFSStreams() {
@@ -139,6 +309,7 @@ Module['onAbort'] = function() {
 };
 
 function compileLaTeXRoutine() {
+    self.buildingFormat = false;
     prepareExecutionContext();
     closeFSStreams();
     let lastSlash = self.mainfile.lastIndexOf("/");
@@ -220,6 +391,8 @@ function compileLaTeXRoutine() {
 }
 
 function compileFormatRoutine() {
+    self.buildingFormat = true;
+    self.fmtsnap = null;
     prepareExecutionContext();
     FS.writeFile("/tmp/mainfile.txt", "*xelatex.ini");
     const compileLaTeXFunction = cwrap('compileLaTeX', 'number');
@@ -376,6 +549,7 @@ function setTexliveEndpoint(url) {
             url += '/';
         }
         self.texlive_endpoint = url;
+        self.fmtsnap = null;
     }
 }
 

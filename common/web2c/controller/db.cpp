@@ -1,4 +1,5 @@
 #include "control_utils.hpp"
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -106,7 +107,11 @@ HashDB::hashDiffer HashDB::operator-(const HashDB& rhs) {
 		if (it == rhs.db.end() || it->second != pair.second) {
 			result.added[pair.first] = pair.second;
 		}
-		if (it == db.end()) {
+		// A new file: lookups cached before it existed (a miss, or a TeX Live
+		// file of the same name) must look again. This compared with the
+		// other map's end() and never matched, so a file added after a
+		// compile that missed it stayed missing until /tmp was emptied.
+		if (it == rhs.db.end()) {
 			changed_files.insert(getFileNameFromPath(pair.first));
 		}
 	}
@@ -130,12 +135,19 @@ std::ostream& operator<<(std::ostream& os, const HashDB& data) {
 	return os;
 }
 
+// Every compile hashes every project file, images included. Reading a byte
+// at a time through an ifstream cost ~40 ns per byte; this reads blocks and
+// gives the same values, so a hash.db written before still compares equal.
 uint32_t simpleHash(const std::string& filePath) {
-	std::ifstream file(filePath, std::ios::binary);
-	if (!file.is_open()) return 0;
+	FILE* file = fopen(filePath.c_str(), "rb");
+	if (file == nullptr) return 0;
 	uint32_t	   hash = 0;
 	const uint32_t seed = 131;
-	char		   byte;
-	while (file.get(byte)) { hash = (hash * seed) + static_cast<uint8_t>(byte); }
+	static unsigned char buf[1 << 16];
+	size_t				 n;
+	while ((n = fread(buf, 1, sizeof(buf), file)) > 0) {
+		for (size_t i = 0; i < n; ++i) hash = hash * seed + buf[i];
+	}
+	fclose(file);
 	return hash;
 }

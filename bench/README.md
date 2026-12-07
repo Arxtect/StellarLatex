@@ -61,11 +61,18 @@ engine is unchanged, so they load in each.
 
 ## Limits
 
-- The variants are built from this repository's v1.0 sources. The engines
-  Hawking ships (2026rc0, with LuaTeX) were built from later sources that
-  aren't public, so they can't be rebuilt here.
-- XeTeX finds fonts by file name only: the endpoint's `xetexfontlist.txt`
-  can't be reproduced, so the corpus names font files.
+- The pdfTeX and XeTeX variants are built from this repository's v1.0
+  sources. The engines Hawking ships (2026rc0) were built from later sources
+  that aren't public, so they can't be rebuilt here. LuaTeX is this
+  branch's own port (`luatex.wasm/`), which `setup.sh` builds only as
+  `optimized`; the `lualatex-*` documents are timed and checked against
+  themselves, or against a build of an earlier commit (`luatex-prev` in
+  RESULTS.md, built with `tools/build-engine.sh` from a worktree).
+- Fonts by name: the endpoint's `xetexfontlist.txt` indexes all of TeX
+  Live's fonts; the mirror builds one from a few font packages
+  (`FONTLIST_PACKAGES` in `texlive-mirror.mjs`: Latin Modern, TeX Gyre,
+  Fandol, Libertinus, STIX Two, Source Code Pro). Documents that name
+  other families find them by file name only.
 - TeX Live 2025 stands in for the endpoint's 2025-11-20 snapshot where the
   endpoint didn't answer; every variant gets the same files.
 
@@ -73,11 +80,24 @@ engine is unchanged, so they load in each.
 
 - `report.mjs`: re-renders a saved run's report, for some variants or
   documents only.
-- `memory.mjs`: the worker's wasm heap and in-memory files after a cold
-  compile, per variant.
+- `memory.mjs`: the worker's wasm heap, the memory images it restores
+  between passes, and its in-memory files after a cold compile, per variant.
+- `logdiff.mjs`: runs the same session on two variants and compares their
+  whole compile logs line by line (`run.mjs` compares error and warning
+  lines only).
+- `scenarios.mjs`: compile sequences the corpus doesn't cover, on two
+  variants: map commands before and after pdftex.map's first use, a project
+  that brings its own pdftex.map or dvipdfmx.cfg, a document without fonts,
+  switching main files, a format build or an endpoint change mid-session, a
+  file added after a compile that missed it. Each compile's result, PDF and
+  whole log must match, except where a scenario names a fix.
 - `profile.mjs`: where a worker spends a step's time, from Chrome's sampling
   profiler. Build the variant with `EXTRA_LDFLAGS=--profiling-funcs` so wasm
   frames keep their names.
-- `make-format.mjs`: builds and installs a format file for a flavor.
+- `make-format.mjs`: builds and installs a format file for a flavor
+  (for LuaTeX also the `language.dat.lua` its formats read).
+- `debug-engine.mjs`: one session with everything the worker prints
+  (console, messages, log), and an optional sampling profile of a compile
+  that hangs; for bringing up an engine build.
 
 The numbers measured for this branch are in [RESULTS.md](RESULTS.md).

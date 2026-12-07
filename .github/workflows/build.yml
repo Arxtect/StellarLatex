@@ -1,0 +1,66 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  engines:
+    name: Engines
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore Emscripten
+        id: emsdk
+        uses: actions/cache@v4
+        with:
+          path: 3rdparty/emsdk
+          key: emsdk-5.0.1-${{ runner.os }}-1
+
+      - name: Install Emscripten 5.0.1
+        if: steps.emsdk.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git 3rdparty/emsdk
+          3rdparty/emsdk/emsdk install 5.0.1
+          3rdparty/emsdk/emsdk activate 5.0.1
+          3rdparty/emsdk/upstream/emscripten/embuilder build zlib libpng icu freetype
+
+      - name: Fetch sources
+        run: tools/fetch-deps.sh
+
+      - name: Build dependencies
+        run: tools/build-deps.sh release build/deps
+
+      - name: Build engines
+        run: |
+          for engine in pdftex xetex luatex; do
+            tools/build-engine.sh . build/deps build/out "$engine"
+          done
+
+      - name: Logs
+        if: failure()
+        run: |
+          for f in build/deps/work/*.log build/out/*.log; do
+            [ -f "$f" ] && { echo "::group::$f"; tail -n 80 "$f"; echo "::endgroup::"; }
+          done
+          true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stellarlatex-engines
+          path: |
+            build/out/stellarlatex*.js
+            build/out/stellarlatex*.wasm
+            js/StellarLatexEngine.js
+            js/StellarLatexEngine.d.ts
+          if-no-files-found: error

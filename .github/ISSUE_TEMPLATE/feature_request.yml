@@ -1,0 +1,26 @@
+name: Feature request
+description: A package, engine feature or API you need
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need?
+      description: The document, package or workflow it is for, and what doesn't work today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: Optional. An API, an option, or how another TeX distribution handles it.
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Engine
+      multiple: true
+      options:
+        - XeTeX
+        - pdfTeX
+        - LuaTeX
+        - Any

@@ -23,7 +23,20 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 
+import { fontRecords, formatFontList } from './lib/fontlist.mjs'
+
 const execFile = promisify(execFileCb)
+
+/**
+ * TeX Live packages whose OpenType/TrueType fonts the synthesized
+ * xetexfontlist.txt indexes. The endpoint's list covers all of TeX Live;
+ * these are the families documents most often ask for by name, without
+ * downloading every font package.
+ */
+const FONTLIST_PACKAGES = [
+  'lm', 'lm-math', 'tex-gyre', 'tex-gyre-math', 'fandol',
+  'libertinus-fonts', 'stix2-otf', 'sourcecodepro',
+]
 
 /** Suffixes kpathsea tries per format number (common/kpathsea/type.h). */
 const FORMAT_SUFFIXES = {
@@ -54,7 +67,7 @@ const FORMAT_SUFFIXES = {
   55: ['.mlbst', '.bst'],
 }
 
-const SHARED_LISTS = new Set(['tlpkg.txt', 'vfpkg.txt', 'pdftex.map', 'UnicodeData.txt'])
+const SHARED_LISTS = new Set(['tlpkg.txt', 'vfpkg.txt', 'pdftex.map', 'UnicodeData.txt', 'xetexfontlist.txt'])
 
 export class TexliveMirror {
   constructor({ cacheDir, upstream, tlArchive, offline = false, log = () => {} }) {
@@ -139,10 +152,13 @@ export class TexliveMirror {
       const shared = await this.get(`pdftex/${format}/${name}`)
       return { ...shared, source: `pdftex copy (${shared.source})` }
     }
-    // XeTeX's list of fonts by name (XeTeXFontMgr_FC). Without it, fonts are
-    // found by file name only, which is what the corpus uses.
-    if (name === 'xetexfontlist.txt') return { status: 301, headers: {}, source: 'none' }
     if (!this.tlArchive) return { status: 502, headers: {}, source: 'none' }
+    // The index of fonts by name that XeTeX and LuaTeX read
+    // (XeTeXFontMgr_FC.cpp), built from FONTLIST_PACKAGES.
+    if (name === 'xetexfontlist.txt') {
+      const body = await this.buildFontList()
+      return { status: 200, headers: { fileid: name }, body, source: 'tl2025' }
+    }
     if (format === 99) {
       if (!name.endsWith('.tar.xz')) {
         return { status: 502, headers: {}, source: 'none' }
@@ -236,6 +252,17 @@ export class TexliveMirror {
     return dir
   }
 
+  /** xetexfontlist.txt (xz-compressed, as the endpoint serves it). */
+  async buildFontList() {
+    const records = []
+    for (const pkg of FONTLIST_PACKAGES) {
+      const dir = await this.extractPackage(pkg)
+      const fonts = (await listFiles(dir)).filter(f => /\.(otf|ttf|ttc)$/i.test(f)).sort()
+      for (const rel of fonts) records.push(...fontRecords(await fsp.readFile(path.join(dir, rel)), path.basename(rel)))
+    }
+    return xzCompress(Buffer.from(formatFontList(records), 'utf8'))
+  }
+
   /** A flat tar.xz of `files` (by name) taken from TeX Live 2025's `pkg`. */
   async buildFlatArchive(pkg, files) {
     let dir
@@ -279,6 +306,15 @@ async function listFiles(dir, prefix = '') {
     if (entry.isDirectory()) out.push(...(await listFiles(dir, rel)))
     else if (entry.isFile() && entry.name !== '.done') out.push(rel)
   }
+  return out
+}
+
+async function xzCompress(buffer) {
+  const tmp = path.join(fs.mkdtempSync('/tmp/xz-'), 'f')
+  await fsp.writeFile(tmp, buffer)
+  await execFile('xz', ['-6', '-T1', tmp])
+  const out = await fsp.readFile(`${tmp}.xz`)
+  await fsp.rm(path.dirname(tmp), { recursive: true })
   return out
 }
 
