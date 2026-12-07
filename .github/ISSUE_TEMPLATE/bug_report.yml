@@ -1,0 +1,53 @@
+name: Bug report
+description: A document that doesn't compile, compiles wrongly, or crashes the engine
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. A small document that shows the problem helps most.
+        For security problems, see SECURITY.md instead.
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Engine
+      options:
+        - XeTeX
+        - pdfTeX
+        - LuaTeX
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: StellarLatex version
+      description: Release (e.g. v1.0) or commit
+      placeholder: v1.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and OS
+      placeholder: Chrome 131 on macOS 15
+  - type: textarea
+    id: document
+    attributes:
+      label: Document
+      description: The smallest main file (and other files) that shows the problem.
+      render: latex
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect?
+      description: Does the same document compile with TeX Live or Overleaf?
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Compile log
+      description: The `log` returned by compileLaTeX(), or the worker's console output.
+      render: text

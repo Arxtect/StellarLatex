@@ -1,0 +1,23 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{js,mjs,ts,json,yml,yaml,sh}]
+indent_style = space
+indent_size = 2
+
+# The worker glue keeps its upstream style.
+[*.wasm/pre.js]
+indent_size = 4
+
+# Shared C/C++ code uses tabs; engine sources follow their upstream style.
+[common/**.{c,cpp,h,hpp}]
+indent_style = tab
+tab_width = 4
+
+[*.md]
+trim_trailing_whitespace = false
