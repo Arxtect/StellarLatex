@@ -1,0 +1,1 @@
+{ "engine": "luatex", "main": "main.tex", "edit": { "path": "main.tex", "from": "Squares computed in Lua", "to": "Squares computed by Lua" } }

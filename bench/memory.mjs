@@ -1,6 +1,8 @@
-// What a worker holds after a cold compile of each document: its wasm heap
-// and the bytes in its in-memory file system (TeX Live files, packages,
-// output), for the reference build and a changed one.
+// What a worker holds after a cold compile of each document: its wasm heap,
+// the bytes in its in-memory file system (TeX Live files, packages, output),
+// and the memory images it restores between passes (the startup image and,
+// in builds that have it, the format snapshot), for the reference build and
+// a changed one.
 //
 //   node bench/memory.mjs [--variants baseline,optimized]
 import fs from 'node:fs'
@@ -45,7 +47,9 @@ await page.exposeFunction('benchHook', async () => {
       }
     }
     for (const d of ['/tex', '/work', '/output', '/tmp']) walk(d)
-    return { wasm: wasmMemory.buffer.byteLength, ...sizes }
+    const image = m => (m ? (m.bytes ?? m.byteLength ?? 0) : 0)
+    const images = image(self.initmem) + image(self.fmtsnap)
+    return { wasm: wasmMemory.buffer.byteLength, images, ...sizes }
   })
 })
 
@@ -78,13 +82,13 @@ for (const doc of docs) {
 await browser.close()
 
 const [ref, ...rest] = variants
-const total = s => s.wasm + s.tex + s.pkg + s.other
-console.log(`| Document | ${variants.map(v => `${v}: wasm + files + packages (MB)`).join(' | ')} | ${rest.map(v => `${v} − ${ref}`).join(' | ')} |`)
+const total = s => s.wasm + s.images + s.tex + s.pkg + s.other
+console.log(`| Document | ${variants.map(v => `${v}: wasm + images + files + packages (MB)`).join(' | ')} | ${rest.map(v => `${v} − ${ref}`).join(' | ')} |`)
 console.log(`| --- | ${variants.map(() => '---').join(' | ')} | ${rest.map(() => '---').join(' | ')} |`)
 for (const { doc, byVariant } of rows) {
   const cells = variants.map(v => {
     const s = byVariant[v]
-    return `${mb(s.wasm)} + ${mb(s.tex + s.other)} + ${mb(s.pkg)} = ${mb(total(s))}`
+    return `${mb(s.wasm)} + ${mb(s.images)} + ${mb(s.tex + s.other)} + ${mb(s.pkg)} = ${mb(total(s))}`
   })
   const deltas = rest.map(v => {
     const d = total(byVariant[v]) - total(byVariant[ref])

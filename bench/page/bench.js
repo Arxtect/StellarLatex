@@ -135,11 +135,18 @@ async function runSession(spec) {
           if (!text.includes(step.edit.from)) throw new Error('edit target missing')
           f.data = new TextEncoder().encode(text.replace(step.edit.from, step.edit.to))
         }
+        // Scenario steps may add or replace files and switch the main file.
+        for (const f of step.files ?? []) {
+          const data = f.text !== undefined ? new TextEncoder().encode(f.text) : b64ToBytes(f.b64)
+          const at = files.findIndex(g => g.path === f.path)
+          if (at >= 0) files[at] = { path: f.path, data }
+          else files.push({ path: f.path, data })
+        }
         await stats()
         engine.post({ cmd: 'flushwork' })
         if (step.flushBuild) engine.post({ cmd: 'flushbuild' })
         await writeProject(engine, files)
-        engine.post({ cmd: 'setmainfile', url: spec.mainFile })
+        engine.post({ cmd: 'setmainfile', url: step.mainFile ?? spec.mainFile })
         engine.progress = 0
         const t0 = performance.now()
         let unchanged = false
@@ -168,6 +175,9 @@ async function runSession(spec) {
           progressMessages: engine.progress,
           net: { ...net, files: spec.keepNetFiles ? net.files : undefined },
         })
+      } else if (step.kind === 'endpoint') {
+        engine.post({ cmd: 'settexliveurl', url: spec.endpoint })
+        out.steps.push({ label: step.label, kind: 'endpoint' })
       } else if (step.kind === 'mark') {
         await window.benchHook?.(step.label)
       } else if (step.kind === 'format') {
