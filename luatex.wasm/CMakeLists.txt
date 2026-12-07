@@ -8,6 +8,7 @@ set(LUATEX_SOURCE_DIR "${THIRD_PARTY_DIR}/luatex/repo" CACHE PATH "TeX Live sour
 set(TL ${LUATEX_SOURCE_DIR})
 set(LT ${TL}/texk/web2c/luatexdir)
 set(KPSE ${TL}/texk/kpathsea)
+set(ZZIP ${TL}/libs/zziplib/zziplib-src)
 set(MPLIB_OUT ${CMAKE_CURRENT_BINARY_DIR}/mplib)
 
 find_package(ZLIB REQUIRED)
@@ -106,6 +107,7 @@ set(LUATEX_SOURCES
     ${LT}/luamd5/md5.c
     ${LT}/luamd5/md5lib.c
     ${LT}/luapeg/lpeg.c
+    ${LT}/luazip/src/luazip.c
     ${LT}/luazlib/lgzip.c
     ${LT}/luazlib/lzlib.c
     ${LT}/slnunicode/slnunico.c
@@ -114,6 +116,9 @@ set(LUATEX_SOURCES
     ${LT}/luasocket/src/compat.c
     ${LT}/luasocket/src/lua_preload.c
     ${LUAHARFBUZZ}
+    # fontloader; FontForge itself is the ff library below
+    ${LT}/luafontloader/src/luafflib.c
+    ${LT}/luafontloader/src/ffdummies.c
     # mplib
     ${MPLIB_C}
     ${TL}/texk/web2c/mplibdir/lmplib.c
@@ -145,6 +150,7 @@ target_compile_definitions(luatexcore PRIVATE
     "SYNCTEX_ENGINE_H=<synctex-luatex.h>"
     "extra_version_info=\"\""
     LUA_COMPAT_MODULE LUA_COMPAT_5_2 LUAI_HASHLIMIT=6 LUA_USE_POSIX
+    LUA_FF_LIB=1
 )
 target_include_directories(luatexcore PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/config
@@ -153,6 +159,9 @@ target_include_directories(luatexcore PRIVATE
     ${TL}/texk/web2c
     ${LT}
     ${LT}/unilib
+    ${LT}/luafontloader/fontforge/inc
+    ${LT}/luafontloader/fontforge/fontforge
+    ${ZZIP}
     ${LT}/luasocket/src
     ${TL}/texk/web2c/libmd5
     ${TL}/texk/web2c/synctexdir
@@ -162,6 +171,35 @@ target_include_directories(luatexcore PRIVATE
     ${TL}/libs/pplib/pplib-src/src/util
     ${THIRD_PARTY_DIR}/libharfbuzz/repo/src
 )
+
+#  FONTFORGE (the fontloader library), with the Unicode tables it uses:
+# libff and libunilib in TeX Live (am/luafontforge.am, am/libunilib.am).
+# config/ff-config.h is luafontloader/ff-config.in through tools/gen_cauto.py.
+file(GLOB LIBFF ${LT}/luafontloader/fontforge/fontforge/*.c)
+file(GLOB UNILIB ${LT}/unilib/*.c)
+add_library(ff STATIC ${LIBFF} ${LT}/luafontloader/fontforge/gutils/fsys.c ${UNILIB})
+# FontForge exit()s on some broken fonts: that ends the pass, not the worker.
+target_compile_options(ff PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/config/luatexwasm-prefix.h)
+target_compile_definitions(ff PRIVATE
+    HAVE_CONFIG_H LUA_FF_LIB=1 _NO_PYTHON=1 X_DISPLAY_MISSING=1 USE_OUR_MEMORY=1)
+target_include_directories(ff PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/config
+    ${TL}/texk
+    ${TL}/texk/web2c
+    # <config.h> is web2c's
+    ${TL}/texk/web2c/w2c
+    ${LT}
+    ${LT}/unilib
+    ${LT}/luafontloader/fontforge/inc
+    ${LT}/luafontloader/fontforge/fontforge
+)
+
+#  ZZIPLIB (the zip library); its configured header is config/zzip/_config.h.
+add_library(zzip STATIC
+    ${ZZIP}/zzip/dir.c ${ZZIP}/zzip/err.c ${ZZIP}/zzip/fetch.c ${ZZIP}/zzip/file.c
+    ${ZZIP}/zzip/info.c ${ZZIP}/zzip/plugin.c ${ZZIP}/zzip/stat.c ${ZZIP}/zzip/write.c
+    ${ZZIP}/zzip/zip.c)
+target_include_directories(zzip PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/config ${ZZIP})
 
 #  COMMON (as for pdfTeX and XeTeX, without their TeX-specific parts)
 file(GLOB COMMONSOURCES
@@ -192,6 +230,8 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 target_link_directories(${PROJECT_NAME} PRIVATE ${THIRD_PARTY_DIR}/emsdk/upstream/emscripten/cache/sysroot/lib)
 target_link_libraries(${PROJECT_NAME} PRIVATE
     luatexcore
+    ff
+    zzip
     libarchive.a
     liblzma.a
     libtinyxml2.a

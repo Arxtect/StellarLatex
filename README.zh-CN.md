@@ -139,8 +139,7 @@ pdfTeX 与 XeTeX 已经成熟。LuaTeX 刚刚加入，目前有以下已知限�
 - 字体只能按文件名指定（如 `\setmainfont{lmroman10-regular.otf}`），不能按字体族名查找：
   Worker 中没有 luaotfload 的字体名数据库。
 - TeX Live 服务器需提供由同一引擎构建生成的 `lualatex` 格式文件。
-- Lua 的 `ffi`（运行时生成机器码）和 `socket`（Worker 中没有套接字）不可用；`zip` 库与
-  FontForge `fontloader` 也暂不可用。
+- Lua 的 `ffi`（运行时生成机器码）和 `socket`（Worker 中没有套接字）不可用。
 - MetaPost（`mplib`）暂不支持 PNG/SVG 输出，也不支持 `binary`/`interval` 数值系统。
 - 重新编译尚未使用格式快照，因此比 XeTeX 慢。
 

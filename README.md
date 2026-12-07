@@ -153,8 +153,7 @@ pdfTeX and XeTeX are mature. LuaTeX is new and has known gaps:
 - The TeX Live server must serve a `lualatex` format made by the same
   engine build.
 - Lua's `ffi` (it generates machine code at run time) and `socket` (no
-  sockets in a worker) are not available; neither is `zip`, nor the
-  FontForge `fontloader`.
+  sockets in a worker) are not available.
 - MetaPost (`mplib`) has no PNG or SVG output and no `binary`/`interval`
   number systems.
 - Recompiles don't use the format snapshot yet, so they are slower than

@@ -116,7 +116,8 @@ ExternalProject_Add(
 
 # LuaTeX is built from the TeX Live sources (a sparse clone, ~60 MB), which
 # luatex.wasm/CMakeLists.txt lists when it is configured.
-if(NOT EXISTS ${THIRD_PARTY_DIR}/luatex/repo/texk/web2c/luatexdir/luatex.c)
+if(NOT EXISTS ${THIRD_PARTY_DIR}/luatex/repo/texk/web2c/luatexdir/luatex.c OR
+   NOT EXISTS ${THIRD_PARTY_DIR}/luatex/repo/libs/zziplib/zziplib-src/zzip/zip.c)
     execute_process(COMMAND ${CMAKE_SOURCE_DIR}/tools/fetch-luatex.sh ${THIRD_PARTY_DIR}/luatex/repo RESULT_VARIABLE RESULT)
     if(NOT RESULT EQUAL 0)
         message(FATAL_ERROR "Failed to fetch the TeX Live sources for LuaTeX")

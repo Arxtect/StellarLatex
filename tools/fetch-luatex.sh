@@ -18,11 +18,11 @@ fi
 # luatexdir and the libraries it builds in; the kpathsea headers (only its
 # helpers are compiled, src/kpse_shim.c does the rest); cwebdir for the
 # host ctangle that tangles mplib; the configure templates the files in
-# luatex.wasm/config were generated from.
+# luatex.wasm/config were generated from; zziplib for the zip library.
 git -C "$dest" sparse-checkout set --no-cone \
   '/texk/web2c/luatexdir/' '/texk/web2c/mplibdir/' '/texk/web2c/synctexdir/' \
   '/texk/web2c/cwebdir/' '/texk/web2c/libmd5/' '/texk/web2c/lib/' '/texk/web2c/w2c/' \
   '/texk/web2c/*.h' '/texk/web2c/c-auto.in' '/texk/kpathsea/' \
-  '/libs/lua53/' '/libs/pplib/'
+  '/libs/lua53/' '/libs/pplib/' '/libs/zziplib/'
 git -C "$dest" checkout -q "$commit"
 echo "TeX Live sources for LuaTeX in $dest ($commit)"
