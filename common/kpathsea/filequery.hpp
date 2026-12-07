@@ -2,6 +2,8 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <set>
+#include <unordered_map>
 #include <string>
 
 using cppstr  = std::string;
@@ -54,5 +56,8 @@ public:
 	std::map<cppstr, const char*>::iterator end();
 
 private:
+	void						  append(const cppstr& searchKey, const char* s);
 	std::map<cppstr, const char*> _searchCache;
+	// keys whose last line in /tmp/cache.db is a value, not a tombstone
+	std::set<cppstr> _persisted;
 };

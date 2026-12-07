@@ -4962,6 +4962,12 @@ void
 mainbody ( void ) 
 {
   mainbody_regmem 
+  /* WASM: memory may hold the format snapshot (see texmfmp.c) */
+  if ( wasmfmtbegin () ) 
+  {
+    history = 3 ;
+    goto lab1 ;
+  } 
   bounddefault = 0 ;
   boundname = "mem_bot" ;
   setupboundvariable ( addressof ( membot ) , boundname , bounddefault ) ;
@@ -5331,7 +5337,7 @@ mainbody ( void )
   else
   fprintf ( stdout , "%s%s%s",  "This is pdfTeX, Version 3.141592653" , "-2.6" ,   "-1.40.28" ) ;
   Fputs ( stdout ,  versionstring ) ;
-  if ( formatident == 0 ) 
+  if ( formatident == 0 || wasmresumed ) 
   fprintf ( stdout , "%s%s%c\n",  " (preloaded format=" , dumpname , ')' ) ;
   else {
       
@@ -5495,6 +5501,7 @@ mainbody ( void )
       } 
       wclose ( fmtfile ) ;
       eqtb = zeqtb ;
+      wasmfmtloaded () ;
       while ( ( curinput .locfield < curinput .limitfield ) && ( buffer [
       curinput .locfield ]== 32 ) ) incr ( curinput .locfield ) ;
     } 
@@ -5502,7 +5509,11 @@ mainbody ( void )
     eqtb [29342 ].cint = pdfoutputvalue ;
     if ( ( pdfdraftmodeoption != 0 ) ) 
     eqtb [29368 ].cint = pdfdraftmodevalue ;
-    pdfinitmapfile ( "pdftex.map" ) ;
+    if ( ! wasmresumed ) 
+    {
+      pdfinitmapfile ( "pdftex.map" ) ;
+      wasmfmtsnapshot () ;
+    } 
     if ( ( eTeXmode == 1 ) ) 
     fprintf ( stdout , "%s\n",  "entering extended mode" ) ;
     if ( ( eqtb [29325 ].cint < 0 ) || ( eqtb [29325 ].cint > 255 ) ) 

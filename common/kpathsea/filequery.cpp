@@ -285,6 +285,21 @@ LatexmkrcParser::get_results() const {
 	return paths_map;
 }
 // searchCache
+//
+// /tmp/cache.db holds the lookups worth keeping across passes: every result
+// that isn't a project file (/work, /output), and every miss. It used to be
+// rewritten whole for each new entry; now each change is appended, and a
+// tombstone line ("key\x1E") drops a key whose new result isn't kept, so
+// replaying the file gives exactly what the rewrite would have written.
+namespace {
+bool persistable(const char* s) {
+	return s == nullptr || (strncmp(s, "/work", 5) != 0 && strncmp(s, "/output", 7) != 0);
+}
+bool same_value(const char* a, const char* b) {
+	if (a == nullptr || b == nullptr) return a == b;
+	return strcmp(a, b) == 0;
+}
+}  // namespace
 
 SearchCache::SearchCache() {
 	loadCache();
@@ -294,14 +309,26 @@ void SearchCache::loadCache() {
 	if (file.is_open()) {
 		std::string line;
 		while (std::getline(file, line)) {
-			// 解析行格式: key\x1Fvalue
+			// 解析行格式: key\x1Fvalue，或 key\x1E（删除）
 			size_t pos = line.find('\x1F');
 			if (pos != std::string::npos) {
 				std::string key	  = line.substr(0, pos);
 				std::string value = line.substr(pos + 1);
+				auto		it	  = _searchCache.find(key);
+				if (it != _searchCache.end() && it->second != nullptr)
+					free(const_cast<char*>(it->second));
 				// 处理空值情况
-				if (value.empty()) { _searchCache[key] = nullptr; }
-				else { _searchCache[key] = strdup(value.c_str()); }
+				_searchCache[key] = value.empty() ? nullptr : strdup(value.c_str());
+				_persisted.insert(key);
+			}
+			else if (!line.empty() && line.back() == '\x1E') {
+				std::string key = line.substr(0, line.size() - 1);
+				auto		it	= _searchCache.find(key);
+				if (it != _searchCache.end()) {
+					if (it->second != nullptr) free(const_cast<char*>(it->second));
+					_searchCache.erase(it);
+				}
+				_persisted.erase(key);
 			}
 		}
 		file.close();
@@ -312,32 +339,35 @@ void SearchCache::saveCache() {
 	if (file.is_open()) {
 		for (const auto& entry : _searchCache) {
 			// 只保存非/work和/output开头的值，nullptr值也保存
-			if (entry.second == nullptr) { file << entry.first << '\x1F' << '\n'; }
-			else if (
-				strncmp(entry.second, "/work", 5) != 0 &&
-				strncmp(entry.second, "/output", 7) != 0) {
-				file << entry.first << '\x1F' << entry.second << '\n';
-			}
+			if (persistable(entry.second))
+				file << entry.first << '\x1F' << (entry.second ? entry.second : "") << '\n';
 		}
 		file.close();
 	}
 }
+void SearchCache::append(const cppstr& searchKey, const char* s) {
+	std::ofstream file("/tmp/cache.db", std::ios::app);
+	if (!file.is_open()) return;
+	if (persistable(s)) {
+		file << searchKey << '\x1F' << (s ? s : "") << '\n';
+		_persisted.insert(searchKey);
+	}
+	else {
+		file << searchKey << '\x1E' << '\n';
+		_persisted.erase(searchKey);
+	}
+}
 char* SearchCache::addCache(const cppstr& searchKey, const char* s) {
-	if (s == nullptr) {
-		_searchCache[searchKey] = nullptr;
-		saveCache();
-		return nullptr;
-	}
-	if (auto it = _searchCache.find(searchKey);
-		it != _searchCache.end() && it->second != nullptr) {
-		free(const_cast<char*>(it->second));
-	}
-	_searchCache[searchKey] = strdup(s);
-
-	// 如果值不是以/work或/output开头，则保存缓存
-	if (strncmp(s, "/work", 5) != 0 && strncmp(s, "/output", 7) != 0) { saveCache(); }
-
-	return strdup(s);
+	auto it			  = _searchCache.find(searchKey);
+	bool had		  = it != _searchCache.end();
+	bool unchanged	  = had && same_value(it->second, s);
+	bool in_file	  = _persisted.count(searchKey) != 0;
+	// Append when the kept state changes: a new or different kept value, or a
+	// kept key whose result is now a project file.
+	if (persistable(s) ? !(in_file && unchanged) : in_file) append(searchKey, s);
+	if (had && it->second != nullptr) free(const_cast<char*>(it->second));
+	_searchCache[searchKey] = s ? strdup(s) : nullptr;
+	return s ? strdup(s) : nullptr;
 }
 char* SearchCache::addCache(const cppstr& searchKey, const cppstr& s) {
 	return addCache(searchKey, s.c_str());

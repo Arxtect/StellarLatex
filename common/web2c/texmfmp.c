@@ -12,6 +12,7 @@ const char *ptexbanner = BANNER;
 #include <errno.h>
 #include <md5/md5.h>
 #include <setjmp.h>
+#include <stdint.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -144,6 +145,132 @@ int _compile() {
 
   // printf("Compile stop with %d\n", exit_code);
   return exit_code;
+}
+
+/* ---------------------------------------------------------------------------
+ * Format snapshot
+ *
+ * A compile runs TeX several times, and each pass used to start from the
+ * memory image saved when the worker started: TeX set up its tables,
+ * decompressed and undumped the format (14 MB for pdflatex, 27 MB for
+ * xelatex) and, in pdfTeX, parsed the 46,000 lines of pdftex.map. The first
+ * pass now saves a copy of memory right after that work (wasm_fmt_snapshot),
+ * and later passes start from that copy instead: main_body sees TeX's own
+ * mark for a preloaded format (ready_already = 314159), checks that the
+ * format it would load now is the same file (wasm_fmt_begin), reads the
+ * first line again and goes on from there.
+ *
+ * What a pass changes before the snapshot point is either redone on resume
+ * (banner, terminal line, file lookup state: kpse_wasm_new_pass) or held
+ * back until the pass would have done it (the "{pdftex.map}" read, see
+ * mapfile.c). TeX doesn't read the unused parts of its arrays, so the
+ * snapshot leaves them out; they hold the previous pass's bytes, as they did
+ * when every pass started from the startup image.
+ */
+extern void wasm_fmt_snapshot_js(const unsigned *ranges, int nranges, unsigned end);
+extern void wasm_fmt_drop_js(void);
+extern void kpse_wasm_new_pass(void);
+extern void kpse_wasm_snapshot(void (*take)(void));
+extern int wasm_ran_tools; /* bibtex or makeindex ran in this compile */
+#ifdef pdfTeX
+extern void fm_preload_default_map(void);
+#else
+extern void dpx_preload_fontmap(void); /* xetex.wasm/dpxpreload.c */
+#endif
+
+boolean wasmresumed;             /* this pass started from the snapshot */
+static boolean snapshot_allowed; /* this pass may save one */
+static char snap_fmt_path[1024]; /* the format the snapshot holds */
+static struct stat snap_fmt_stat;
+
+static boolean same_file(const char *path, const char *want, const struct stat *was) {
+  struct stat st;
+  return strcmp(path, want) == 0 && stat(path, &st) == 0 &&
+         st.st_size == was->st_size && st.st_mtim.tv_sec == was->st_mtim.tv_sec &&
+         st.st_mtim.tv_nsec == was->st_mtim.tv_nsec;
+}
+
+/* Would open_fmt_file open the snapshot's format? Same lookup, same side
+   effects (a format in /output or the project still wins). */
+static boolean snapshot_format_current(void) {
+  FILE *f = NULL;
+  if (snap_fmt_path[0] == 0)
+    return false;
+  packbufferedname(formatdefaultlength - 4, 1, 0);
+  if (!open_input(&f, DUMP_FORMAT, FOPEN_RBIN_MODE))
+    return false;
+  fclose(f);
+  return same_file((char *)nameoffile + 1, snap_fmt_path, &snap_fmt_stat);
+}
+
+/* First thing in main_body. True: memory holds the snapshot and TeX goes
+   on after its format load. */
+boolean wasm_fmt_begin(void) {
+  wasmresumed = false;
+  snapshot_allowed = false;
+  if (readyalready != 314159L) {
+    /* the startup image: this pass may save the snapshot, unless bibtex or
+       makeindex already changed memory */
+    snapshot_allowed = !iniversion && !wasm_ran_tools;
+    return false;
+  }
+  kpse_wasm_new_pass();
+  if (!iniversion && snapshot_format_current()) {
+    wasmresumed = true;
+    return true;
+  }
+  /* A different format: load it in this memory (the snapshot's tables are
+     left as garbage until the next restore) and save no snapshot. */
+  wasm_fmt_drop_js();
+  snap_fmt_path[0] = 0;
+  readyalready = 0;
+  return false;
+}
+
+/* After load_fmt_file: remember which file it was. */
+void wasm_fmt_loaded(void) {
+  const char *path = (const char *)nameoffile + 1;
+  snap_fmt_path[0] = 0;
+  if (strlen(path) < sizeof(snap_fmt_path) && stat(path, &snap_fmt_stat) == 0)
+    strcpy(snap_fmt_path, path);
+}
+
+static void take_snapshot(void) {
+  unsigned r[8];
+  int n = 0;
+#define SKIP(from, to)                                                         \
+  do {                                                                         \
+    if ((char *)(to) > (char *)(from)) {                                       \
+      r[n++] = (unsigned)(uintptr_t)(from);                                    \
+      r[n++] = (unsigned)(uintptr_t)(to);                                      \
+    }                                                                          \
+  } while (0)
+  /* free middle of mem, unused font, string pool and string start space */
+  SKIP(&zmem[lomemmax + 1], &zmem[himemmin]);
+  SKIP(&fontinfo[fmemptr], &fontinfo[fontmemsize]);
+  SKIP(&strpool[poolptr], &strpool[poolsize]);
+#ifdef XeTeX
+  SKIP(&strstart[strptr - 65536L + 2], &strstart[maxstrings]);
+#else
+  SKIP(&strstart[strptr + 2], &strstart[maxstrings]);
+#endif
+#undef SKIP
+  fflush(stdout);
+  fflush(stderr);
+  wasm_fmt_snapshot_js(r, n / 2, (unsigned)(uintptr_t)sbrk(0));
+}
+
+/* At the snapshot point: after the format load (and pdfinitmapfile). */
+void wasm_fmt_snapshot(void) {
+  if (!snapshot_allowed || snap_fmt_path[0] == 0)
+    return;
+  snapshot_allowed = false;
+#ifdef pdfTeX
+  fm_preload_default_map();
+#else
+  dpx_preload_fontmap();
+#endif
+  kpse_wasm_snapshot(take_snapshot);
 }
 
 static int compare_paths(const_string p1, const_string p2) {
@@ -717,7 +844,8 @@ find_input_file(integer s)
         string pathname;
 
         pathname = concat3(output_directory, DIR_SEP_STRING, filename);
-        if (!access(pathname, R_OK) && !dir_p (pathname)) {
+        int kind = wasm_path_kind_js(pathname);
+        if (kind == 1 || (kind < 0 && !access(pathname, R_OK) && !dir_p (pathname))) {
             return pathname;
         }
         xfree (pathname);

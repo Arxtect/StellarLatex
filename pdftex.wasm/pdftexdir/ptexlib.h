@@ -183,6 +183,7 @@ extern boolean isscalable(internalfontnumber);
 extern boolean hasspacechar(internalfontnumber);
 extern void fm_free(void);
 extern void fm_read_info(void);
+extern void fm_preload_default_map(void);
 extern ff_entry *check_ff_exist(char *, boolean);
 extern void pdfmapfile(integer);
 extern void pdfmapline(integer);

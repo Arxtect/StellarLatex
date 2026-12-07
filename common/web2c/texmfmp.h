@@ -179,6 +179,19 @@ extern void do_undump (char *, int, int, gzFile);
 		generic_dump(x_val);                                                             \
 	} while (0)
 #define undumpint generic_undump
+/* WASM: 1 a regular file, 2 something else, 0 nothing, -1 ask the system
+   (pre.js, wasmPathKind) */
+extern int wasm_path_kind_js(const char *path);
+
+/* WASM: the format snapshot, see texmfmp.c */
+extern boolean wasm_fmt_begin(void);
+extern void wasm_fmt_loaded(void);
+extern void wasm_fmt_snapshot(void);
+extern boolean wasmresumed;
+#define wasmfmtbegin wasm_fmt_begin
+#define wasmfmtloaded wasm_fmt_loaded
+#define wasmfmtsnapshot wasm_fmt_snapshot
+
 /* Handle SyncTeX, if requested */
 #if defined(TeX)
 # if defined(__SyncTeX__)

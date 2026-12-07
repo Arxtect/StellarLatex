@@ -17,6 +17,9 @@ size_t at_most_compile_times  = 0;
 bool   bbl_required			  = false;
 // this variable is as /output/<entry_file_base>
 cppstr			   entry_file_base;
+// bibtex or makeindex ran in this compile: memory is no longer the startup
+// image plus TeX, so the pass must not save the format snapshot (texmfmp.c)
+extern "C" int wasm_ran_tools = 0;
 extern "C" int	   prepareExecutionContext_js();
 extern const char* bootstrapcmd;
 extern "C" int	   _compile();
@@ -63,7 +66,8 @@ int compileBibLatexRoutine() {
 
 	if (hasBibData(main_aux_file)) {
 		// 如果aux文件中有\bibdata行，运行bibtex作为biblatex
-		biblatex_res = bibtex_main(main_aux_file.c_str());
+		wasm_ran_tools = 1;
+		biblatex_res   = bibtex_main(main_aux_file.c_str());
 		// 增加代码：输出 main_bbl_file 的内容到 std::cerr
 		std::ifstream bbl_stream(main_bbl_file.c_str());
 		if (bbl_stream.is_open()) {
@@ -146,6 +150,7 @@ int compileFormatRoutine() {
 }
 int makeindexRoutine(const cppstr& aux_file) {
 	if (aux_file.empty()) return 0;
+	wasm_ran_tools = 1;
 	cppstr fileNoExt = aux_file.substr(0, aux_file.find_last_of("."));
 	// if log file is seen, stop
 	if (fs::exists(fileNoExt + ".log")) { fs::remove(fileNoExt + ".log"); }

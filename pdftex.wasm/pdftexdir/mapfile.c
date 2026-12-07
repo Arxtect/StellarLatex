@@ -20,6 +20,7 @@ with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "ptexlib.h"
 #include <math.h>
+#include <sys/stat.h>
 #include <string.h>
 
 #define FM_BUF_SIZE     1024
@@ -42,6 +43,23 @@ typedef struct mitem {
     int lineno;                 /* line number in map file */
 } mapitem;
 mapitem *mitem = NULL;
+
+/* WASM: the default map is parsed before the format snapshot (see
+   wasm_fmt_snapshot() in common/web2c/texmfmp.c), so a pass that starts from
+   the snapshot doesn't parse its ~46,000 lines again. The preloaded entries
+   stay invisible until pdfTeX would read the file (first font, or a
+   \pdfmapfile/\pdfmapline with +, = or -): mitem->line still names the file,
+   and fm_read_info() then looks it up and opens it, prints "{name}" and only
+   skips parsing when it is the file that was preloaded. A \pdfmapfile
+   without prefix before that drops the preloaded entries, as it drops the
+   default map. */
+typedef enum { FM_PRELOAD_NONE, FM_PRELOAD_PENDING } fm_preload_state;
+static fm_preload_state fm_preload = FM_PRELOAD_NONE;
+static char *fm_preload_path = NULL;    /* the file that was preloaded */
+static struct stat fm_preload_stat;
+boolean fm_preloading = false;          /* read by pdftex_warn() */
+boolean fm_preload_failed = false;
+static void fm_preload_discard(void);
 
 static const char nontfm[] = "<nontfm>";
 
@@ -576,6 +594,10 @@ static void fm_scan_line(void)
        fm points to a valid, freshly filled-out fm_entry structure.
        Now follows the actual work of registering/deleting.
      */
+    if (fm_preloading && strchr(fm->tfm_name, '@') != NULL) {
+        fm_preload_failed = true;       /* subfonts read .sfd files: no preload */
+        goto bad_line;
+    }
     if (handle_subfont_fm(fm, mitem->mode))     /* is this a subfont? */
         return;
     if (avl_do_entry(fm, mitem->mode) == 0)     /* if success */
@@ -588,6 +610,7 @@ static void fm_scan_line(void)
 
 void fm_read_info(void)
 {
+    boolean preloaded;
     if (tfm_tree == NULL)
         create_avl_trees();
     if (mitem->line == NULL)    /* nothing to do */
@@ -597,11 +620,30 @@ void fm_read_info(void)
     case MAPFILE:
         set_cur_file_name(mitem->line);
         if (!fm_open()) {
+            if (fm_preload == FM_PRELOAD_PENDING) {
+                fm_preload_discard();
+                create_avl_trees();
+            }
             pdftex_warn("cannot open font map file");
         } else {
             cur_file_name = (char *) nameoffile + 1;
             tex_printf("{%s", cur_file_name);
-            while (!fm_eof()) {
+            preloaded = false;
+            if (fm_preload == FM_PRELOAD_PENDING) {
+                struct stat st;
+                preloaded = strcmp(cur_file_name, fm_preload_path) == 0
+                    && stat(cur_file_name, &st) == 0
+                    && st.st_size == fm_preload_stat.st_size
+                    && st.st_mtim.tv_sec == fm_preload_stat.st_mtim.tv_sec
+                    && st.st_mtim.tv_nsec == fm_preload_stat.st_mtim.tv_nsec;
+                if (preloaded) {
+                    fm_preload = FM_PRELOAD_NONE;       /* parsed before the snapshot */
+                } else {
+                    fm_preload_discard();
+                    create_avl_trees();
+                }
+            }
+            while (!preloaded && !fm_eof()) {
                 fm_scan_line();
                 mitem->lineno++;
             }
@@ -629,7 +671,7 @@ static fmentryptr fmlookup(internalfontnumber f)
     char *tfm;
     fm_entry *fm;
     fm_entry tmp;
-    if (tfm_tree == NULL)
+    if (tfm_tree == NULL || fm_preload == FM_PRELOAD_PENDING)
         fm_read_info();         /* only to read default map file */
     tfm = makecstring(fontname[f]);
     assert(strcmp(tfm, nontfm) != 0);
@@ -705,7 +747,7 @@ fm_entry *lookup_fontmap(char *ps_name)
     char *a, *b, *c, *d, *e, *s;
     int i, sl, ex;
     struct avl_traverser t, t2;
-    if (tfm_tree == NULL)
+    if (tfm_tree == NULL || fm_preload == FM_PRELOAD_PENDING)
         fm_read_info();         /* only to read default map file */
     assert(ps_name != NULL);
     s = ps_name;
@@ -819,6 +861,8 @@ static void process_map_item(char *s, int type)
     default:
         mode = FM_DUPIGNORE;    /* like +, but also: */
         mitem->line = NULL;     /* flush default map file name */
+        if (fm_preload == FM_PRELOAD_PENDING)
+            fm_preload_discard();
     }
     if (*s == ' ')
         s++;                    /* ignore blank after [+-=] */
@@ -948,6 +992,64 @@ void fm_free(void)
         avl_destroy(ff_tree, destroy_ff_entry);
         ff_tree = NULL;
     }
+}
+
+/**********************************************************************/
+/* WASM: preloading the default map, see fm_preload above */
+
+static void destroy_encname(void *pa, void *pb)
+{
+    xfree(pa);
+}
+
+/* Drop every entry: while the preload is pending the trees hold nothing else. */
+static void fm_preload_discard(void)
+{
+    fm_free();
+    if (encname_tree != NULL) {
+        avl_destroy(encname_tree, destroy_encname);
+        encname_tree = NULL;
+    }
+    fm_preload = FM_PRELOAD_NONE;
+}
+
+/* Called before the format snapshot, right after pdfinitmapfile(). Parses
+   the default map as fm_read_info() would, with nothing printed; gives up
+   (and leaves the map to be read as usual) on any warning or subfont. */
+void fm_preload_default_map(void)
+{
+    char *name;
+    struct stat st;
+    integer s = strptr;
+    int sel = selector, tal = tally, toff = termoffset, foff = fileoffset;
+    if (mitem == NULL || mitem->type != MAPFILE || mitem->line == NULL
+        || tfm_tree != NULL)
+        return;
+    name = mitem->line;
+    fm_preloading = true;
+    fm_preload_failed = false;
+    selector = 16;              /* no_print: keep "{...}" off the terminal */
+    fm_read_info();             /* sets mitem->line to NULL */
+    selector = sel;
+    tally = tal;
+    termoffset = toff;
+    fileoffset = foff;
+    fm_preloading = false;
+    /* set_cur_file_name() made a string: the real read makes it later */
+    if (strptr == s + 1)
+        flushstr(s);
+    else
+        fm_preload_failed = true;
+    mitem->line = name;
+    if (fm_preload_failed || tfm_tree == NULL
+        || stat((char *) nameoffile + 1, &st) != 0) {
+        fm_preload_discard();
+        return;
+    }
+    xfree(fm_preload_path);
+    fm_preload_path = xstrdup((char *) nameoffile + 1);
+    fm_preload_stat = st;
+    fm_preload = FM_PRELOAD_PENDING;
 }
 
 /**********************************************************************/
