@@ -32,9 +32,10 @@ that sees your documents.
   them; SyncTeX maps between source and PDF in both directions.
 - **Fast recompiles.** Every pass resumes from a memory snapshot taken after
   the format is loaded. Changing a line recompiles a one-page pdfLaTeX
-  document in about 90 ms and a Chinese XeLaTeX one in about 260 ms
-  (Apple M4 Pro, Chromium; [benchmarks](bench/RESULTS.md)).
-- **Small.** 2.7 MB (pdfTeX), 4.9 MB (XeTeX) or 4.5 MB (LuaTeX) of
+  document in about 90 ms, a Chinese XeLaTeX one in about 260 ms and a
+  three-page LuaLaTeX one in about 340 ms (Apple M4 Pro, Chromium;
+  [benchmarks](bench/RESULTS.md)).
+- **Small.** 2.7 MB (pdfTeX), 4.9 MB (XeTeX) or 6.1 MB (LuaTeX) of
   WebAssembly, plus the TeX Live files a document actually uses.
 - **Self-hostable.** Point the engines at your own TeX Live server
   ([protocol](docs/texlive-endpoint.md)).
@@ -146,16 +147,17 @@ incrementally. [CONTRIBUTING.md](CONTRIBUTING.md) covers testing changes.
 
 ## Status
 
-pdfTeX and XeTeX are mature. LuaTeX is new and has known gaps:
+pdfTeX and XeTeX are mature. LuaTeX is new and differs from TeX Live's
+`lualatex` in these ways:
 
 - The TeX Live server must serve a `lualatex` format made by the same
   engine build.
+- Fonts are found by family name (`\setmainfont{TeX Gyre Termes}`) from
+  the server's `xetexfontlist.txt`, the list XeTeX uses, instead of a
+  scan of font folders; fonts the list doesn't have are found by file
+  name.
 - Lua's `ffi` (it generates machine code at run time) and `socket` (no
   sockets in a worker) are not available.
-- MetaPost (`mplib`) has no PNG or SVG output and no `binary`/`interval`
-  number systems.
-- Recompiles don't use the format snapshot yet, so they are slower than
-  with XeTeX.
 
 ## Contributing
 

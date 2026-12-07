@@ -28,8 +28,9 @@ StellarLatex 在 Web Worker 中运行 TeX 引擎。你的项目文件始终留�
 - **完整的 LaTeX 编译流程**：自动多次运行 TeX 直到交叉引用稳定；按需运行 BibTeX（也用于 biblatex）
   和 makeindex；SyncTeX 支持源码与 PDF 双向定位。
 - **重新编译快**：每一遍运行都从载入格式之后的内存快照继续。修改一行后，单页 pdfLaTeX 文档约
-  90 ms、中文 XeLaTeX 文档约 260 ms 完成重新编译（Apple M4 Pro、Chromium；见[性能测试](bench/RESULTS.md)）。
-- **体积小**：pdfTeX 2.7 MB、XeTeX 4.9 MB、LuaTeX 4.5 MB 的 WebAssembly，加上文档实际用到的 TeX Live 文件。
+  90 ms、中文 XeLaTeX 文档约 260 ms、三页 LuaLaTeX 文档约 340 ms 完成重新编译（Apple M4 Pro、Chromium；
+  见[性能测试](bench/RESULTS.md)）。
+- **体积小**：pdfTeX 2.7 MB、XeTeX 4.9 MB、LuaTeX 6.1 MB 的 WebAssembly，加上文档实际用到的 TeX Live 文件。
 - **可自建服务**：引擎可以指向你自己的 TeX Live 服务器（[协议说明](docs/texlive-endpoint.md)）。
 
 ## 快速上手
@@ -134,12 +135,12 @@ done
 
 ## 当前状态
 
-pdfTeX 与 XeTeX 已经成熟。LuaTeX 刚刚加入，目前有以下已知限制：
+pdfTeX 与 XeTeX 已经成熟。LuaTeX 刚刚加入，与 TeX Live 的 `lualatex` 有以下不同：
 
 - TeX Live 服务器需提供由同一引擎构建生成的 `lualatex` 格式文件。
+- 按字体族名查找字体（`\setmainfont{TeX Gyre Termes}`）依据服务器上的 `xetexfontlist.txt`（XeTeX
+  使用的同一份字体列表），而不是扫描字体目录；列表中没有的字体需按文件名指定。
 - Lua 的 `ffi`（运行时生成机器码）和 `socket`（Worker 中没有套接字）不可用。
-- MetaPost（`mplib`）暂不支持 PNG/SVG 输出，也不支持 `binary`/`interval` 数值系统。
-- 重新编译尚未使用格式快照，因此比 XeTeX 慢。
 
 ## 参与贡献
 

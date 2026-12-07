@@ -58,7 +58,14 @@ the controller, the file lookup, BibTeX, makeindex, the SyncTeX parser.
 
 LuaTeX (`luatex.wasm/`) is built from TeX Live's sources with the same
 controller and file lookup; `src/kpse_shim.c` maps LuaTeX's kpathsea calls
-onto `kpfind.cpp`. It does not use the format snapshot of step 4 yet.
+onto `kpfind.cpp`. `src/luatexwasm.c` has its own copy of `main_body` for
+step 4's snapshot, saved after the format is loaded. LuaTeX reads the
+command line, main file included, before the format, so the snapshot is
+kept for the main file it was saved with. If the format file changed (a
+project format, say), a resumed pass loads it again on top of the
+snapshot's Lua state. Before any TeX code runs, `lua/fontnames.lua`
+(embedded in the engine) answers luaotfload's font name lookups from the
+server's `xetexfontlist.txt`, as XeTeX finds fonts by name.
 
 ## Measuring
 

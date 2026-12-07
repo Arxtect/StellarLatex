@@ -64,9 +64,10 @@ engine is unchanged, so they load in each.
 - The pdfTeX and XeTeX variants are built from this repository's v1.0
   sources. The engines Hawking ships (2026rc0) were built from later sources
   that aren't public, so they can't be rebuilt here. LuaTeX is this
-  branch's own port (`luatex.wasm/`), built only as `optimized`: there is no
-  earlier LuaTeX build to compare with, so the `lualatex-*` documents are
-  timed and checked against themselves.
+  branch's own port (`luatex.wasm/`), which `setup.sh` builds only as
+  `optimized`; the `lualatex-*` documents are timed and checked against
+  themselves, or against a build of an earlier commit (`luatex-prev` in
+  RESULTS.md, built with `tools/build-engine.sh` from a worktree).
 - Fonts by name: the endpoint's `xetexfontlist.txt` indexes all of TeX
   Live's fonts; the mirror builds one from a few font packages
   (`FONTLIST_PACKAGES` in `texlive-mirror.mjs`: Latin Modern, TeX Gyre,

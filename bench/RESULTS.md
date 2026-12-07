@@ -192,12 +192,13 @@ TeX Live the arXtect endpoint snapshots), with what pdfTeX and XeTeX share
 here: the controller (passes, BibTeX, makeindex), the kpathsea
 emulation (`src/kpse_shim.c` maps LuaTeX's kpathsea calls onto it), and the
 worker protocol (`pre.js`). Lua errors unwind with wasm exceptions
-(`-fwasm-exceptions -sSUPPORT_LONGJMP=wasm`). `stellarlatexluatex.wasm` is
-4.5 MB (pdfTeX 2.7, XeTeX 4.9); the `lualatex` format 5.6 MB.
+(`-fwasm-exceptions -sSUPPORT_LONGJMP=wasm`). `stellarlatexluatex.wasm` was
+4.5 MB as first built and is 6.1 MB with `zip`, `fontloader` and the
+snapshot (below; pdfTeX 2.7, XeTeX 4.9); the `lualatex` format 5.6 MB.
 `make-format.mjs --engine luatex` builds the format, and the
 `language.dat.lua` it reads, in 1.2 s.
 
-`node bench/run.mjs --variants optimized --docs lualatex-basic,lualatex-fontspec,lualatex-luacode -n 5`:
+As first built, `node bench/run.mjs --variants optimized --docs lualatex-basic,lualatex-fontspec,lualatex-luacode -n 5`:
 
 | Document          | What it uses                                          | cold | full | edit | Memory (MB) |
 | ----------------- | ----------------------------------------------------- | ---- | ---- | ---- | ----------- |
@@ -206,31 +207,79 @@ worker protocol (`pre.js`). Lua errors unwind with wasm exceptions
 | lualatex-luacode  | `luacode*` generating a table                         | 1303 | 620  | 299  | 197.2       |
 
 Each document typesets without errors, SyncTeX answers, and every run of a
-step gives the same PDF. There is no earlier LuaTeX build to compare
-with.
+step gives the same PDF.
+
+### Fonts by name, and the snapshot
+
+Added after the first build:
+
+- **Fonts by name** (`\setmainfont{TeX Gyre Termes}`). luaotfload builds
+  its font name database by scanning font directories, which the worker
+  doesn't have (files are fetched by name). `lua/fontnames.lua`, embedded
+  in the engine and run before any TeX code, answers its name lookups from
+  `xetexfontlist.txt`, the endpoint's font list XeTeX already reads
+  (the mirror builds one, `lib/fontlist.mjs`), choosing style and optical
+  size as luaotfload does; file lookups go straight to kpathsea instead of
+  to an empty database that is rebuilt on every pass. That alone made the
+  three documents above 1.03–1.05× faster, with the same output.
+  `lualatex-fontnames` uses it.
+- **`zip` and `fontloader`** are built (zziplib; TeX Live's FontForge
+  loader).
+- **The format snapshot.** `src/luatexwasm.c` has its own `main_body`:
+  the first pass saves memory after the format is loaded, later passes
+  resume there. LuaTeX reads the command line, main file included, before
+  the format, so `pre.js` restores the snapshot only for the main file it
+  was saved with; when the format file changed (a project format), a
+  resumed pass loads it again, keeping the Lua state.
+
+`luatex-prev` is this branch before the snapshot (`c512d69`, with fonts by
+name, `zip` and `fontloader`), built from a worktree with
+`tools/build-engine.sh`. `node bench/run.mjs --variants luatex-prev,optimized --docs lualatex-basic,lualatex-fontspec,lualatex-luacode,lualatex-fontnames -n 5`:
+
+| Document           | Step | luatex-prev | optimized | Speedup |
+| ------------------ | ---- | ----------- | --------- | ------- |
+| lualatex-basic     | cold | 1831        | 1767      | 1.04×   |
+|                    | full | 879         | 702       | 1.25×   |
+|                    | edit | 425         | 344       | 1.24×   |
+| lualatex-fontspec  | cold | 2687        | 2605      | 1.03×   |
+|                    | full | 1814        | 1631      | 1.11×   |
+|                    | edit | 899         | 808       | 1.11×   |
+| lualatex-luacode   | cold | 1265        | 1203      | 1.05×   |
+|                    | full | 608         | 430       | 1.42×   |
+|                    | edit | 290         | 210       | 1.38×   |
+| lualatex-fontnames | cold | 3152        | 3100      | 1.02×   |
+|                    | full | 1185        | 1013      | 1.17×   |
+|                    | edit | 580         | 497       | 1.17×   |
+
+Geometric mean: full 1.23×, edit 1.22×. All 16 output checks match;
+`logdiff.mjs` finds the same logs, and the 12 LuaTeX scenarios
+(`scenarios.mjs`: switching the main file, a project format, BibTeX, a
+file added later, an endpoint reset) match a fresh engine. The snapshot's
+images take 25.8 MB more (`memory.mjs`, `lualatex-fontnames`: 1.8 →
+27.6 MB); the wasm heap's high-water mark varies by tens of MB between
+runs, more than the snapshot changes it.
+
+The edit step is still slower than XeTeX's, because each pass still:
+
+- reads pdftex.map (33 ms): pdfTeX parses it before its snapshot, but
+  LuaTeX's `mapfile.c` would need patching to do the same;
+- runs `require('luaotfload')` (84 ms), mostly executing Lua, which the
+  format can't hold.
 
 Limits of this port:
 
-- Fonts by name (`\setmainfont{Latin Modern Roman}`) are not found:
-  luaotfload builds its font name database by scanning font directories,
-  which the worker doesn't have (files are fetched by name). Naming the
-  file works. An endpoint could serve a prebuilt database.
-- The endpoint must serve a `lualatex` format made by this build and
-  `language.dat.lua`. The arXtect endpoint answered every request with 502
+- The endpoint must serve a `lualatex` format made by this build,
+  `language.dat.lua`, and, for fonts by name, `xetexfontlist.txt` under
+  `luatex/` as under `xetex/`. The arXtect endpoint answered every request with 502
   during this work, so whether it has them is not known; the mirror here
   serves its own (`make-format.mjs`).
 - Not built (`src/stubs.c`): Lua `ffi` (it generates machine code at run
-  time; an empty table, as luatex-core.lua expects), `zip`, `socket` (only
-  opened with unrestricted shell escape, never enabled in the worker), and
-  the FontForge `fontloader` (luaotfload reads fonts with its own loader
-  and HarfBuzz). mplib has no PNG/SVG output and no binary/interval
-  number systems.
-- No format snapshot yet: in a profile of the port, each pass loads the
-  format (86 ms), loads the Lua modules every run needs (`require`, 87 ms)
-  and reads pdftex.map (35 ms), about half of `lualatex-basic`'s edit
-  step. The pdfTeX/XeTeX resume carries over once the Lua state set up
-  before the format (`lua_initialize`, the `arg` table, callbacks) is
-  handled across it.
+  time; an empty table, as luatex-core.lua expects) and `socket` (only
+  opened with unrestricted shell escape, never enabled in the worker).
+- mplib has no PNG/SVG output and no binary/interval number systems, as
+  in TeX Live's own LuaTeX (`luatexdir/lua/mplibstuff.c` stubs them). A
+  build with them (GMP, MPFR, MPFI, cairo, pixman; +1.1 MB of wasm) is on
+  the branch `feat/luatex-mplib-extras`.
 
 ## Tried and dropped, and not done
 
