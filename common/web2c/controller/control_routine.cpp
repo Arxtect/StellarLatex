@@ -143,6 +143,8 @@ int compileLaTeXRoutine() {
 int compileFormatRoutine() {
 #ifdef XETEXWASM
 	bootstrapcmd = "*xelatex.ini";
+#elif defined(LUATEXWASM)
+	bootstrapcmd = "*lualatex.ini";
 #else
 	bootstrapcmd = "*pdflatex.ini";
 #endif
@@ -374,6 +376,8 @@ static int AnalyzeRoutine(bool& force_bibtex, int& least, int& most) {
 	if (main_entry_file == "*xelatex.ini") return compileFormatRoutine();
 #elif defined(PDFTEXWASM)
 	if (main_entry_file == "*pdflatex.ini") return compileFormatRoutine();
+#elif defined(LUATEXWASM)
+	if (main_entry_file == "*lualatex.ini") return compileFormatRoutine();
 #else
 #	error "Unknown compiler"
 #endif

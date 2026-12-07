@@ -492,6 +492,9 @@ std::set<cppstr> web_301 = {
 	"26@ustmry.fd",
 	"26@ustmry.fdx",
 	"26@utt.cmap"};
+#elif defined(LUATEXWASM)
+// Files LuaTeX asks for that no endpoint has; none known yet.
+std::set<cppstr> web_301 = {};
 #else
 #	error "Unknown TeX engine"
 #endif

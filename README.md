@@ -68,6 +68,8 @@ StellarLatex brings LaTeX compilation to your browser, powered by WebAssembly. E
 
 StellarLatex compiles pdfTeX and XeTeX to WebAssembly. **XeTeX is recommended** because it supports UTF‑8 and OpenType fonts out of the box.
 
+LuaTeX (LuaHBTeX 1.24.0 from the TeX Live sources of November 2025, `luatex.wasm/`) is built too, as `stellarlatexluatex.js`, and is experimental: fonts must be named by file name (`\setmainfont{lmroman10-regular.otf}`, there is no luaotfload font name database), and the TeX Live server must serve a `lualatex` format and `language.dat.lua`. Lua's `socket`, `ffi` and `zip` libraries are not available, and MetaPost (`mplib`) has no PNG/SVG output.
+
 #### Prerequisites
 
 - A Linux environment (WSL works on Windows)
@@ -158,6 +160,8 @@ StellarLatex 让你在浏览器中直接运行 LaTeX 引擎，所有计算均在
 ### 自行编译引擎
 
 StellarLatex 将 pdfTeX 和 XeTeX 编译为 WebAssembly。**推荐使用 XeTeX**，因为它原生支持 UTF‑8 和 OpenType 字体。
+
+LuaTeX（基于 2025 年 11 月 TeX Live 源码的 LuaHBTeX 1.24.0，见 `luatex.wasm/`）也会一并编译为 `stellarlatexluatex.js`，目前为实验性支持：字体须按文件名指定（如 `\setmainfont{lmroman10-regular.otf}`，暂无 luaotfload 字体名数据库），TeX Live 服务器需提供 `lualatex` 格式文件和 `language.dat.lua`；Lua 的 `socket`、`ffi`、`zip` 库不可用，MetaPost（`mplib`）不支持 PNG/SVG 输出。
 
 #### 环境要求
 

@@ -114,10 +114,20 @@ ExternalProject_Add(
     BUILD_COMMAND     ${CMAKE_COMMAND} --build <BINARY_DIR>
 )
 
+# LuaTeX is built from the TeX Live sources (a sparse clone, ~60 MB), which
+# luatex.wasm/CMakeLists.txt lists when it is configured.
+if(NOT EXISTS ${THIRD_PARTY_DIR}/luatex/repo/texk/web2c/luatexdir/luatex.c)
+    execute_process(COMMAND ${CMAKE_SOURCE_DIR}/tools/fetch-luatex.sh ${THIRD_PARTY_DIR}/luatex/repo RESULT_VARIABLE RESULT)
+    if(NOT RESULT EQUAL 0)
+        message(FATAL_ERROR "Failed to fetch the TeX Live sources for LuaTeX")
+    endif()
+endif()
+
 # THEN the projects go
 project(stellarlatex)
 add_subdirectory(xetex.wasm)
 add_subdirectory(pdftex.wasm)
+add_subdirectory(luatex.wasm)
 
 # Convert to correct format
 add_custom_command(
@@ -136,8 +146,17 @@ add_custom_command(
     DEPENDS stellarlatexpdftex
     COMMENT "Running prettier on stellarlatexpdftex.js"
 )
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_SOURCE_DIR}/build/luatex.wasm/luatex.js.prettier
+    COMMAND prettier --tab-width=2 --semi --trailing-comma es5 --write stellarlatexluatex.js
+    COMMAND sed -i "1i/* eslint-disable */" stellarlatexluatex.js
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/build/luatex.wasm
+    DEPENDS stellarlatexluatex
+    COMMENT "Running prettier on stellarlatexluatex.js"
+)
 add_custom_target(post_build_commands ALL
     DEPENDS
         ${CMAKE_CURRENT_SOURCE_DIR}/build/xetex.wasm/xetex.js.prettier
         ${CMAKE_CURRENT_SOURCE_DIR}/build/pdftex.wasm/pdftex.js.prettier
+        ${CMAKE_CURRENT_SOURCE_DIR}/build/luatex.wasm/luatex.js.prettier
 )
