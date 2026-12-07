@@ -1,0 +1,162 @@
+cairo 1.16 (TeX Live's libs/cairo) hands its 2-argument line_to functions to
+_cairo_spline_init as 3-argument cairo_spline_add_point_func_t callbacks.
+Native ABIs ignore the extra argument; WebAssembly traps ("function signature
+mismatch") as soon as a curve is filled or stroked. Each gets a wrapper of the
+callback's type.
+
+The casts of cairo-analysis-surface.c's null surface stay: only recording
+surfaces use it, and mplib draws on an image surface.
+
+Applied to copies by tools/patch-sources.sh (paths relative to cairo-src/src).
+
+--- a/cairo-path-fill.c
++++ b/cairo-path-fill.c
+@@ -98,6 +98,14 @@
+ }
+ 
+ static cairo_status_t
++_cairo_filler_add_point (void			*closure,
++			 const cairo_point_t	*point,
++			 const cairo_slope_t	*tangent)
++{
++    return _cairo_filler_line_to (closure, point);
++}
++
++static cairo_status_t
+ _cairo_filler_curve_to (void		*closure,
+ 			const cairo_point_t	*p1,
+ 			const cairo_point_t	*p2,
+@@ -113,7 +121,7 @@
+     }
+ 
+     if (! _cairo_spline_init (&spline,
+-			      (cairo_spline_add_point_func_t)_cairo_filler_line_to, filler,
++			      _cairo_filler_add_point, filler,
+ 			      &filler->current_point, p1, p2, p3))
+     {
+ 	return _cairo_filler_line_to (closure, p3);
+--- a/cairo-path-fixed.c
++++ b/cairo-path-fixed.c
+@@ -1135,6 +1135,16 @@
+ }
+ 
+ static cairo_status_t
++_cpf_add_point (void			*closure,
++		const cairo_point_t	*point,
++		const cairo_slope_t	*tangent)
++{
++    cpf_t *cpf = closure;
++
++    return cpf->line_to (cpf->closure, point);
++}
++
++static cairo_status_t
+ _cpf_curve_to (void		*closure,
+ 	       const cairo_point_t	*p1,
+ 	       const cairo_point_t	*p2,
+@@ -1146,8 +1156,8 @@
+     cairo_point_t *p0 = &cpf->current_point;
+ 
+     if (! _cairo_spline_init (&spline,
+-			      (cairo_spline_add_point_func_t)cpf->line_to,
+-			      cpf->closure,
++			      _cpf_add_point,
++			      cpf,
+ 			      p0, p1, p2, p3))
+     {
+ 	return _cpf_line_to (closure, p3);
+--- a/cairo-path-in-fill.c
++++ b/cairo-path-in-fill.c
+@@ -184,6 +184,14 @@
+ }
+ 
+ static cairo_status_t
++_cairo_in_fill_add_point (void *closure,
++			  const cairo_point_t *point,
++			  const cairo_slope_t *tangent)
++{
++    return _cairo_in_fill_line_to (closure, point);
++}
++
++static cairo_status_t
+ _cairo_in_fill_curve_to (void *closure,
+ 			 const cairo_point_t *b,
+ 			 const cairo_point_t *c,
+@@ -217,7 +225,7 @@
+ 
+     /* XXX Investigate direct inspection of the inflections? */
+     if (! _cairo_spline_init (&spline,
+-			      (cairo_spline_add_point_func_t)_cairo_in_fill_line_to,
++			      _cairo_in_fill_add_point,
+ 			      in_fill,
+ 			      &in_fill->current_point, b, c, d))
+     {
+--- a/cairo-path-stroke-traps.c
++++ b/cairo-path-stroke-traps.c
+@@ -1032,6 +1032,14 @@
+ }
+ 
+ static cairo_status_t
++add_point_dashed (void *closure,
++		  const cairo_point_t *point,
++		  const cairo_slope_t *tangent)
++{
++    return line_to_dashed (closure, point);
++}
++
++static cairo_status_t
+ curve_to_dashed (void *closure,
+ 		 const cairo_point_t *b,
+ 		 const cairo_point_t *c,
+@@ -1043,7 +1051,7 @@
+     cairo_spline_add_point_func_t func;
+     cairo_status_t status;
+ 
+-    func = (cairo_spline_add_point_func_t)line_to_dashed;
++    func = add_point_dashed;
+ 
+     if (stroker->has_bounds &&
+ 	! _cairo_spline_intersects (&stroker->current_face.point, b, c, d,
+--- a/cairo-path-stroke.c
++++ b/cairo-path-stroke.c
+@@ -1226,6 +1226,22 @@
+ }
+ 
+ static cairo_status_t
++_cairo_stroker_add_point (void *closure,
++			  const cairo_point_t *point,
++			  const cairo_slope_t *tangent)
++{
++    return _cairo_stroker_line_to (closure, point);
++}
++
++static cairo_status_t
++_cairo_stroker_add_point_dashed (void *closure,
++				 const cairo_point_t *point,
++				 const cairo_slope_t *tangent)
++{
++    return _cairo_stroker_line_to_dashed (closure, point);
++}
++
++static cairo_status_t
+ _cairo_stroker_curve_to (void *closure,
+ 			 const cairo_point_t *b,
+ 			 const cairo_point_t *c,
+@@ -1241,13 +1257,13 @@
+     cairo_status_t status = CAIRO_STATUS_SUCCESS;
+ 
+     line_to = stroker->dash.dashed ?
+-	(cairo_spline_add_point_func_t) _cairo_stroker_line_to_dashed :
+-	(cairo_spline_add_point_func_t) _cairo_stroker_line_to;
++	_cairo_stroker_add_point_dashed :
++	_cairo_stroker_add_point;
+ 
+     /* spline_to is only capable of rendering non-degenerate splines. */
+     spline_to = stroker->dash.dashed ?
+-	(cairo_spline_add_point_func_t) _cairo_stroker_line_to_dashed :
+-	(cairo_spline_add_point_func_t) _cairo_stroker_spline_to;
++	_cairo_stroker_add_point_dashed :
++	_cairo_stroker_spline_to;
+ 
+     if (! _cairo_spline_init (&spline,
+ 			      spline_to,

@@ -5,7 +5,8 @@
 #
 # Builds a host ctangle from TeX Live's cwebdir with the larger tables
 # TeX Live's own ctangle uses (ctang-w2c.ch), then tangles the files of
-# libmplibcore (texk/web2c/mplibdir/am/libmplib.am) into <out-dir>.
+# libmplibcore, libmplibextramath and libmplibbackends
+# (texk/web2c/mplibdir/am/libmplib.am) into <out-dir>.
 set -euo pipefail
 
 tl=$(cd "${1:?texlive source}" && pwd)
@@ -27,12 +28,18 @@ done
 "$cc" -O1 -w -o "$work/ctangle" "$work/ctangle.c" "$work/common.c"
 
 cd "$out"
-# The svg/png backends and the mpfr/mpfi number systems are not compiled
-# (LuaTeX's mplibstuff.c stubs them) but mp.c includes their headers.
+# With the svg/png backends and the binary/interval number systems, which
+# TeX Live's LuaTeX leaves out (luatexdir/lua/mplibstuff.c stubs them).
 for w in mp mpmath mpmathdecimal mpmathdouble mpstrings psout tfmin \
   svgout pngout mpmathbinary mpmathinterval; do
   cp "$tl/texk/web2c/mplibdir/$w.w" "$out/$w.w"
   "$work/ctangle" -bhp "$w.w" >/dev/null
   rm "$out/$w.w"
 done
+
+# lmplib.c has no math_mode name for the interval number system
+# (mp_math_interval_mode, 4), which TeX Live's LuaTeX doesn't build.
+sed 's/"binary", "decimal", NULL/"binary", "decimal", "interval", NULL/' \
+  "$tl/texk/web2c/mplibdir/lmplib.c" >"$out/lmplib.c"
+grep -q '"decimal", "interval", NULL' "$out/lmplib.c"
 touch "$out/.tangled"

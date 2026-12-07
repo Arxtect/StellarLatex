@@ -56,17 +56,21 @@ string(REPLACE ";" " " LINKER_FLAGS_STR "${LINKER_FLAGS}")
 set(CMAKE_EXE_LINKER_FLAGS "${LINKER_FLAGS_STR}")
 
 #  MPLIB (CWEB, tangled on the host)
+# All of TeX Live's libmplib, as mpost has it: the svg and png backends and
+# the binary and interval number systems too, which TeX Live's LuaTeX stubs.
 set(MPLIB_C
     ${MPLIB_OUT}/mp.c ${MPLIB_OUT}/mpmath.c ${MPLIB_OUT}/mpmathdecimal.c
     ${MPLIB_OUT}/mpmathdouble.c ${MPLIB_OUT}/mpstrings.c ${MPLIB_OUT}/psout.c
-    ${MPLIB_OUT}/tfmin.c)
-set(HOST_CC cc CACHE STRING "C compiler for the host ctangle")
+    ${MPLIB_OUT}/tfmin.c ${MPLIB_OUT}/mpmathbinary.c ${MPLIB_OUT}/mpmathinterval.c
+    ${MPLIB_OUT}/svgout.c ${MPLIB_OUT}/pngout.c ${MPLIB_OUT}/lmplib.c)
+set(HOST_CC cc CACHE STRING "C compiler for the host ctangle and GMP's table generators")
 add_custom_command(
     OUTPUT ${MPLIB_C}
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tools/tangle-mplib.sh ${TL} ${MPLIB_OUT} ${HOST_CC}
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/tangle-mplib.sh
     COMMENT "Tangling mplib"
 )
+include(${CMAKE_CURRENT_SOURCE_DIR}/mplib-libs.cmake)
 
 #  LUATEX (TeX Live sources, real kpathsea headers)
 # kpathsea helpers that don't search; the rest is src/kpse_shim.c.
@@ -91,7 +95,8 @@ file(GLOB LUATEX_IMAGE ${LT}/image/*.c)
 file(GLOB LUATEX_LANG ${LT}/lang/*.c)
 file(GLOB LUATEX_UTILS ${LT}/utils/*.c)
 file(GLOB LUATEX_LUA ${LT}/lua/*.c)
-list(FILTER LUATEX_LUA EXCLUDE REGEX "texluajitc\\.c$")
+# mplibstuff.c stubs what the full mplib above provides.
+list(FILTER LUATEX_LUA EXCLUDE REGEX "(texluajitc|mplibstuff)\\.c$")
 file(GLOB LUAHARFBUZZ ${LT}/luaharfbuzz/src/luaharfbuzz/*.c)
 file(GLOB PPLIB ${TL}/libs/pplib/pplib-src/src/*.c ${TL}/libs/pplib/pplib-src/src/util/*.c)
 list(FILTER PPLIB EXCLUDE REGEX "pptest[0-9]\\.c$")
@@ -121,7 +126,6 @@ set(LUATEX_SOURCES
     ${LT}/luafontloader/src/ffdummies.c
     # mplib
     ${MPLIB_C}
-    ${TL}/texk/web2c/mplibdir/lmplib.c
     ${TL}/texk/web2c/mplibdir/avl.c
     ${TL}/texk/web2c/mplibdir/decNumber.c
     ${TL}/texk/web2c/mplibdir/decContext.c
@@ -163,10 +167,12 @@ target_compile_definitions(luatexcore PRIVATE
     LUA_COMPAT_MODULE LUA_COMPAT_5_2 LUAI_HASHLIMIT=6 LUA_USE_POSIX
     LUA_FF_LIB=1
 )
+target_link_libraries(luatexcore PRIVATE tlmpfi tlmpfr tlgmp tlcairo tlpixman)
 target_include_directories(luatexcore PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/config
     ${MPLIB_OUT}
+    ${MPLIB_LIBS_INCLUDE}
     ${TL}/texk
     ${TL}/texk/web2c
     ${LT}
