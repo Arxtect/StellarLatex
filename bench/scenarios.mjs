@@ -7,6 +7,9 @@
 //
 //   node bench/scenarios.mjs --variants round1,optimized [--only name]
 import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import { openBench } from './lib/browser.mjs'
@@ -26,6 +29,10 @@ ${body}
 \\end{document}
 `
 const compile = (label, extra = {}) => ({ kind: 'compile', label, ...extra })
+const here = path.dirname(fileURLToPath(import.meta.url))
+// A project file: `text`, or the bytes of `file` (relative to bench/).
+const fileB64 = f => (f.file ? fs.readFileSync(path.join(here, f.file)) : Buffer.from(f.text)).toString('base64')
+const luaArticle = body => article(body).replace('\\documentclass{article}', '\\documentclass{article}\\usepackage{fontspec}')
 
 const scenarios = [
   {
@@ -127,6 +134,53 @@ const scenarios = [
       compile('own cfg', { files: [{ path: 'dvipdfmx.cfg', text: 'f kanjix.map\n' }], flushBuild: true }),
     ],
   },
+  // LuaTeX's format snapshot (luatex.wasm/src/luatexwasm.c): it holds the
+  // command line, so it serves one main file; a different format found
+  // later is loaded into its memory.
+  {
+    name: 'luatex-switch-main',
+    engine: 'luatex',
+    files: [
+      { path: 'main.tex', text: luaArticle('Main \\input{chap/part}') },
+      { path: 'chap/part.tex', text: 'Part.' },
+      { path: 'sub/other.tex', text: luaArticle('Other, in a folder: \\input{../chap/part}') },
+    ],
+    steps: [compile('main'), compile('other', { mainFile: 'sub/other.tex' }), compile('main again', { mainFile: 'main.tex' })],
+  },
+  {
+    name: 'luatex-project-format',
+    engine: 'luatex',
+    files: [{ path: 'main.tex', text: luaArticle('A format in the project replaces the server\'s.') }],
+    steps: [
+      compile('server format'),
+      compile('project format', {
+        files: [{ path: 'stellarlatexluatex.fmt', file: '.cache/overrides/v1/luatex/10/stellarlatexluatex.fmt' }],
+        flushBuild: true,
+      }),
+      compile('again'),
+    ],
+  },
+  {
+    name: 'luatex-bibtex',
+    engine: 'luatex',
+    files: [
+      { path: 'refs.bib', text: '@book{knuth,author={Donald E. Knuth},title={The {\\TeX}book},year={1984},publisher={Addison-Wesley}}\n' },
+      { path: 'main.tex', text: luaArticle('Cited \\cite{knuth}.\\bibliographystyle{plain}\\bibliography{refs}') },
+    ],
+    steps: [compile('first'), compile('again', { flushBuild: true })],
+  },
+  {
+    name: 'luatex-file-added-later',
+    engine: 'luatex',
+    files: [{ path: 'main.tex', text: luaArticle('Before \\InputIfFileExists{later}{}{(later.tex missing)} after.') }],
+    steps: [compile('missing'), compile('added', { files: [{ path: 'later.tex', text: 'LATER-TEXT' }] })],
+  },
+  {
+    name: 'luatex-endpoint-reset',
+    engine: 'luatex',
+    files: [{ path: 'main.tex', text: luaArticle('Endpoint set twice.') }],
+    steps: [compile('before'), { kind: 'endpoint', label: 'endpoint' }, compile('after')],
+  },
 ]
 
 const variants = args.variants.split(',')
@@ -151,12 +205,12 @@ for (const sc of scenarios) {
     const r = await bench.run({
       engineUrl: `/engines/${v}/stellarlatex${sc.engine}.js`,
       endpoint: `${args.server}/texlive/v1/`,
-      files: sc.files.map(f => ({ path: f.path, b64: Buffer.from(f.text).toString('base64') })),
+      files: sc.files.map(f => ({ path: f.path, b64: fileB64(f) })),
       mainFile: 'main.tex',
       keepPdf: true,
       steps: sc.steps.map(s => ({
         ...s,
-        files: s.files?.map(f => ({ path: f.path, b64: Buffer.from(f.text).toString('base64') })),
+        files: s.files?.map(f => ({ path: f.path, b64: fileB64(f) })),
       })),
     })
     if (r.error) console.error(`${v}/${sc.name}: ${r.error}`)

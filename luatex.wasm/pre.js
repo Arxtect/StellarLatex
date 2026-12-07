@@ -154,7 +154,9 @@ function dumpHeapMemory() {
 }
 
 function restoreHeapMemory() {
-    var snap = self.buildingFormat ? null : self.fmtsnap;
+    // The snapshot holds the command line, main file included, of the pass
+    // that saved it (LuaTeX reads it before loading the format).
+    var snap = (self.buildingFormat || self.fmtsnapMain !== self.mainfile) ? null : self.fmtsnap;
     if (snap) {
         restoreImage(snap);
     } else if (self.initmem) {
@@ -165,7 +167,8 @@ function restoreHeapMemory() {
 // Called by the first pass after the format load: memory below the heap top
 // `end`, except the ranges [start, end) at `ranges` (unused array space).
 function saveFormatSnapshot(ranges, nranges, end) {
-    if (self.fmtsnap || self.buildingFormat) {
+    // One snapshot, for the main file compiled last.
+    if ((self.fmtsnap && self.fmtsnapMain === self.mainfile) || self.buildingFormat) {
         return;
     }
     var u32 = new Uint32Array(wasmMemory.buffer);
@@ -191,6 +194,7 @@ function saveFormatSnapshot(ranges, nranges, end) {
         segs.push([pos, end - pos]);
     }
     self.fmtsnap = encodeImage(segs);
+    self.fmtsnapMain = self.mainfile;
 }
 
 // What `path` (absolute, or relative to the current directory) is, asked of
