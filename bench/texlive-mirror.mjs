@@ -27,6 +27,29 @@ import { fontRecords, formatFontList } from './lib/fontlist.mjs'
 
 const execFile = promisify(execFileCb)
 
+/**
+ * The decoded segments of an endpoint path (`pdftex/26/article.cls`), or
+ * null if one is empty, `.` or `..`, or holds a slash, backslash or NUL
+ * once decoded: those would name a file outside the folder they are
+ * joined to.
+ */
+export function pathSegments(relPath) {
+  const segments = []
+  for (const raw of relPath.split('/')) {
+    let segment
+    try {
+      segment = decodeURIComponent(raw)
+    } catch {
+      return null
+    }
+    if (segment === '' || segment === '.' || segment === '..' || /[/\\\0]/.test(segment)) {
+      return null
+    }
+    segments.push(segment)
+  }
+  return segments
+}
+
 /** tar flags for a ustar archive owned by 0:0, for GNU tar (Linux) or bsdtar (macOS). */
 let ownerZero
 function ownerZeroFlags() {
@@ -95,7 +118,10 @@ export class TexliveMirror {
 
   /** Returns { status, body?, headers } for a request path below the endpoint. */
   async get(relPath) {
-    const key = relPath.split('/').map(decodeURIComponent).join('/')
+    const segments = pathSegments(relPath)
+    // The key names files in the store; it must not leave it.
+    if (!segments) return { status: 400, headers: {}, source: 'bad-path' }
+    const key = segments.join('/')
     if (!this.inflight.has(key)) {
       this.inflight.set(
         key,
