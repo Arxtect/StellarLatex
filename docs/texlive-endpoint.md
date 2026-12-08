@@ -58,3 +58,13 @@ downloaded once per worker; anything else is requested by name.
   the `hyphen.cfg`, `language.dat` and `fonttext.cfg` TeX Live's fmtutil
   would use, and `language.dat.lua` for LuaTeX, into the project) and serve
   them.
+- [`bench/server.mjs`](../bench/server.mjs) can be a site's endpoint. Under
+  `/texlive/<flavor>/` it answers from `bench/.cache/overrides/<flavor>/`
+  first, so put the formats `make-format.mjs --flavor <flavor>` writes there
+  and name the flavor after the engine build; everything else comes from
+  its store, then `--upstream`, then TeX Live 2025, and is kept in
+  `bench/.cache/store`, so it keeps answering while the upstream is down.
+  It listens on 127.0.0.1 only: run it as an unprivileged user that can
+  write only `bench/.cache`, behind a reverse proxy that routes `/texlive/`
+  to it on the site's own origin (no CORS needed). A flavor's answers never
+  change, so the proxy or a CDN can cache them for a long time.
