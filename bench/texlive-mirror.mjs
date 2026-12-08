@@ -12,7 +12,9 @@
 //    - `99/<pkg>.tar.xz` is rebuilt like the endpoint's archives: the files
 //      tlpkg.txt lists for <pkg>, flat, in that order, xz -6;
 //    - any other file is looked up by name (plus the format's suffixes)
-//      among the runfiles of all packages, else answered with 301.
+//      among the runfiles of all packages, else answered with 301; also
+//      when the real endpoint answered 301, since it may serve a package's
+//      files only as its archive.
 //
 // With `offline`, only the store is used and a miss is an error, so a
 // benchmark can't silently fetch over the network.
@@ -145,11 +147,19 @@ export class TexliveMirror {
     const parts = key.split('/')
     const [engine] = parts
     const isPk = parts[1] === 'pk'
+    const format = Number(parts[1])
+    const name = parts.slice(2).join('/')
     let answer = await this.fromUpstream(key)
     if (!answer) {
       answer = isPk
         ? { status: 301, headers: {} }
-        : await this.synthesize(engine, Number(parts[1]), parts.slice(2).join('/'))
+        : await this.synthesize(engine, format, name)
+    } else if (answer.status === 301 && !isPk && format !== 99 && this.tlArchive) {
+      // The endpoint serves files of TeX Live packages as archives and may
+      // not answer them by name, which the engines do for font packages
+      // (amsfonts, lm, cm-super): TeX Live has them.
+      const synthesized = await this.synthesize(engine, format, name)
+      if (synthesized.status === 200) answer = synthesized
     }
     if (answer.status === 200 || answer.status === 301) {
       await writeStored(file, answer)

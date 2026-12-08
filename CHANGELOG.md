@@ -26,6 +26,11 @@ Notable changes. The format follows
 - Cold compiles are about 1.7× faster: each TeX Live package is
   decompressed once, and the third-party libraries are built as Release.
 - File lookups, project hashing and the lookup cache do less work per pass.
+- Files of the packages whose `tlpkg.txt` entry lists fonts (amsfonts,
+  tlgs.windows) are asked for by name rather than as the package's
+  archive: a first pdfLaTeX compile no longer downloads amsfonts (2 MB of
+  Type 1 fonts) for the few Computer Modern fonts it uses. An endpoint that
+  answers 301 gets the archive asked for instead.
 
 ### Fixed
 
