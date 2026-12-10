@@ -16,6 +16,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <strings.h>
 #include <unistd.h>
 #include <w2c/config.h>
 #define DEBUG_HEAD std::cerr << "[DEBUG] " << __FILE__ << "@" << __LINE__
@@ -666,6 +667,7 @@ public:
 		}
 		const auto& [filename, index] = findFile(request_name, type);
 		if (filename.empty()) return nullptr;
+		if (char* single = getFileByName(filename, type, index)) return single;
 		const cppstr packPath = "/tex/pkg/" + pkgList[index] + ".tar.xz";
 		// The archive decompressed once, kept for packages that provide more
 		// than one file. Finding an entry in the .tar.xz means decompressing
@@ -700,6 +702,32 @@ public:
 	bool					ready() const { return initialized; }
 
 private:
+	/**
+	 * The endpoint's tlpkg.txt lists the fonts of a few packages, which makes
+	 * their archives large (amsfonts: 2 MB of Type 1 fonts, of which a
+	 * pdfLaTeX document uses a handful). Their files are asked for by name,
+	 * a request per file instead of the whole archive. An endpoint that
+	 * doesn't answer a package's files by name gets the archive asked for
+	 * instead, for that file and the package's later ones.
+	 */
+	char* getFileByName(const cppstr& filename, kpse_file_format_type type, size_t index) {
+		if (!fontPackage[index] || pathExists("/tex/pkg/" + pkgList[index] + ".tar") ||
+			pathExists("/tex/pkg/" + pkgList[index] + ".tar.xz") ||
+			byNameRefused.count(index) != 0)
+			return nullptr;
+		char* single = ctan_get_file(filename.c_str(), type);
+		if (single == nullptr) byNameRefused.insert(index);
+		return single;
+	}
+	static bool isFontFile(const cppstr& name) {
+		for (const char* suffix : {".pfb", ".pfa", ".otf", ".ttf", ".ttc", ".t42"}) {
+			const size_t n = strlen(suffix);
+			if (name.size() > n && strcasecmp(name.c_str() + name.size() - n, suffix) == 0)
+				return true;
+		}
+		return false;
+	}
+
 	void loadTLPKG() {
 		std::ifstream file("/tex/pkg/tlpkg.txt");
 		if (!file.is_open()) { return; }
@@ -713,9 +741,11 @@ private:
 			cppstr pkgName	 = line.substr(0, spacePos);
 			int	   fileCount = std::stoi(line.substr(spacePos + 1));
 			pkgList.push_back(pkgName);
+			fontPackage.push_back(false);
 			for (int i = 0; i < fileCount; ++i) {
 				cppstr fileName;
 				if (std::getline(file, fileName)) {
+					if (isFontFile(fileName)) fontPackage.back() = true;
 					// we don't need multiple file.
 					if (blackList.find(fileName) != blackList.end()) continue;
 					if (fileMap.find(fileName) != fileMap.end()) {
@@ -744,6 +774,10 @@ private:
 	}
 	bool				  initialized = false;
 	std::vector<cppstr>	  pkgList;
+	/** Whether each package of pkgList holds font files. */
+	std::vector<bool>	  fontPackage;
+	/** Packages whose files the endpoint didn't answer by name. */
+	std::set<size_t>	  byNameRefused;
 	std::map<cppstr, int> fileMap;
 };
 class VFFileSupport {
