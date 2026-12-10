@@ -1,0 +1,13 @@
+% Classes such as ustcthesis tell Windows from Unix by looking for device
+% files; the warnings show what the engine answers (TeX Live on Linux:
+% /dev/null yes, null: no).
+\documentclass{article}
+\IfFileExists{/dev/null}{\PackageWarningNoLine{probe}{devnull=yes}}{\PackageWarningNoLine{probe}{devnull=no}}
+\IfFileExists{null:}{\PackageWarningNoLine{probe}{nullcolon=yes}}{\PackageWarningNoLine{probe}{nullcolon=no}}
+\IfFileExists{nul:}{\PackageWarningNoLine{probe}{nulcolon=yes}}{\PackageWarningNoLine{probe}{nulcolon=no}}
+\ExplSyntaxOn
+\PackageWarningNoLine{probe}{platform=\c_sys_platform_str}
+\ExplSyntaxOff
+\begin{document}
+x
+\end{document}
