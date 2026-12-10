@@ -1095,10 +1095,17 @@ kpse_find_file(const char* _name, kpse_file_format_type format, boolean must_exi
 			return allCache.addCache(searchKey, workQuert1);
 		if (no_suffix_path.empty()) no_suffix_path = std::move(workQuert1);
 	}
-	// try to find in remote
-	if (char* remote1 = pkgMgr().getFile(name, format); remote1 != nullptr)
-		return allCache.addCache(searchKey, remote1);
-	if (web_301.find(searchKey) == web_301.end() && checkWebEntry(name)) {
+	// try to find in remote. A name with a colon is a Windows device or drive
+	// ("nul:", "null:", "C:/..."), which no TeX Live file is named after.
+	// Classes probe \IfFileExists{null:} to tell Windows from Unix, and the
+	// endpoint answers that lookup with null.tex, so they took us for Windows
+	// and asked for its fonts. Such names are only looked up locally.
+	const bool remoteName = name.find(':') == cppstr::npos;
+	if (remoteName) {
+		if (char* remote1 = pkgMgr().getFile(name, format); remote1 != nullptr)
+			return allCache.addCache(searchKey, remote1);
+	}
+	if (remoteName && web_301.find(searchKey) == web_301.end() && checkWebEntry(name)) {
 		if (char* remote2 = ctan_get_file(name.c_str(), format); remote2 != nullptr)
 			return allCache.addCache(searchKey, remote2);
 	}
