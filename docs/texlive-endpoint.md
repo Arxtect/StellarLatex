@@ -45,7 +45,14 @@ All requests are synchronous `GET`s from the worker:
 | `<engine>/26/xetexfontlist.txt`      | xz-compressed index of fonts by name, for XeTeX and LuaTeX (`\setmainfont{TeX Gyre Termes}`): per face its file, names, weight, width, slant, style bits and optical size range, in the format `XeTeXFontMgr_FC.cpp` reads; [`bench/lib/fontlist.mjs`](../bench/lib/fontlist.mjs) writes one |
 
 A file that `tlpkg.txt` lists is taken from its package's archive, which is
-downloaded once per worker; anything else is requested by name.
+downloaded once per worker; anything else is requested by name. Packages whose
+list holds fonts (`.pfb`, `.pfa`, `.otf`, `.ttf`, `.ttc` or `.t42`) are the
+exception: amsfonts' archive is 2 MB of Type 1 fonts, and a document uses a
+few of them, so the engines ask for those files by name
+(`pdftex/32/cmr10.pfb`). Answer them like any other file; if the server
+answers 301, the engine falls back to the package's archive for that
+package. (Most font packages list no fonts in `tlpkg.txt`, so their fonts
+are requested by name anyway.)
 
 ## Hosting
 
@@ -58,3 +65,13 @@ downloaded once per worker; anything else is requested by name.
   the `hyphen.cfg`, `language.dat` and `fonttext.cfg` TeX Live's fmtutil
   would use, and `language.dat.lua` for LuaTeX, into the project) and serve
   them.
+- [`bench/server.mjs`](../bench/server.mjs) can be a site's endpoint. Under
+  `/texlive/<flavor>/` it answers from `bench/.cache/overrides/<flavor>/`
+  first, so put the formats `make-format.mjs --flavor <flavor>` writes there
+  and name the flavor after the engine build; everything else comes from
+  its store, then `--upstream`, then TeX Live 2025, and is kept in
+  `bench/.cache/store`, so it keeps answering while the upstream is down.
+  It listens on 127.0.0.1 only: run it as an unprivileged user that can
+  write only `bench/.cache`, behind a reverse proxy that routes `/texlive/`
+  to it on the site's own origin (no CORS needed). A flavor's answers never
+  change, so the proxy or a CDN can cache them for a long time.

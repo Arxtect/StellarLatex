@@ -21,7 +21,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import { TexliveMirror } from './texlive-mirror.mjs'
+import { pathSegments, TexliveMirror } from './texlive-mirror.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
@@ -83,8 +83,8 @@ function sendFile(res, file) {
   })
 }
 
-async function readOverride(flavor, rel) {
-  const file = path.join(here, '.cache/overrides', flavor, ...rel.split('/').map(decodeURIComponent))
+async function readOverride(flavor, segments) {
+  const file = path.join(here, '.cache/overrides', flavor, ...segments)
   try {
     const body = await fs.promises.readFile(file)
     return { status: 200, headers: { fileid: path.basename(file) }, body }
@@ -97,12 +97,22 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost')
-  const p = decodeURIComponent(url.pathname)
+  let p
+  try {
+    p = decodeURIComponent(url.pathname)
+  } catch {
+    // A malformed escape used to throw here and stop the server.
+    return res.writeHead(400).end()
+  }
   if (p === '/' || p === '/bench.html') return sendFile(res, path.join(here, 'page/bench.html'))
-  if (p.startsWith('/page/')) return sendFile(res, path.join(here, p))
+  if (p.startsWith('/page/')) {
+    const file = path.join(here, p)
+    if (!file.startsWith(path.join(here, 'page') + path.sep)) return res.writeHead(403).end()
+    return sendFile(res, file)
+  }
   if (p.startsWith('/engines/')) {
     const file = path.join(root, 'build', p)
-    if (!file.startsWith(path.join(root, 'build/engines'))) return res.writeHead(403).end()
+    if (!file.startsWith(path.join(root, 'build/engines') + path.sep)) return res.writeHead(403).end()
     return sendFile(res, file)
   }
   if (p === '/stats') {
@@ -112,12 +122,14 @@ const server = http.createServer(async (req, res) => {
     return
   }
   if (url.pathname.startsWith('/texlive/')) {
-    const [flavor, ...restParts] = url.pathname.slice('/texlive/'.length).split('/')
-    const rel = restParts.join('/')
+    const segments = pathSegments(url.pathname.slice('/texlive/'.length))
+    if (!segments || segments.length < 2) return res.writeHead(400).end()
+    const [flavor, ...rest] = segments
+    const rel = rest.map(encodeURIComponent).join('/')
     stats.requests++
     let answer
     try {
-      answer = (await readOverride(flavor, rel)) ?? (await mirror.get(rel))
+      answer = (await readOverride(flavor, rest)) ?? (await mirror.get(rel))
     } catch (error) {
       console.error(`mirror ${rel}: ${error.message}`)
       answer = { status: 502, headers: {} }

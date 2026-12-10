@@ -26,11 +26,19 @@ Notable changes. The format follows
 - Cold compiles are about 1.7× faster: each TeX Live package is
   decompressed once, and the third-party libraries are built as Release.
 - File lookups, project hashing and the lookup cache do less work per pass.
+- Files of the packages whose `tlpkg.txt` entry lists fonts (amsfonts,
+  tlgs.windows) are asked for by name rather than as the package's
+  archive: a first pdfLaTeX compile no longer downloads amsfonts (2 MB of
+  Type 1 fonts) for the few Computer Modern fonts it uses. An endpoint that
+  answers 301 gets the archive asked for instead.
 
 ### Fixed
 
 - A file added to the project after a compile that looked for it and
   didn't find it was never read until the cache was cleared.
+- LuaTeX stopped with "I can't write on file `chapters/intro.aux'" on
+  `\include{chapters/intro}`: it now creates the folders of a file it
+  writes in the output folder, as pdfTeX and XeTeX do.
 
 ## [1.0] - 2026-02-14
 

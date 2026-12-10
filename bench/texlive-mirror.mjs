@@ -12,7 +12,9 @@
 //    - `99/<pkg>.tar.xz` is rebuilt like the endpoint's archives: the files
 //      tlpkg.txt lists for <pkg>, flat, in that order, xz -6;
 //    - any other file is looked up by name (plus the format's suffixes)
-//      among the runfiles of all packages, else answered with 301.
+//      among the runfiles of all packages, else answered with 301; also
+//      when the real endpoint answered 301, since it may serve a package's
+//      files only as its archive.
 //
 // With `offline`, only the store is used and a miss is an error, so a
 // benchmark can't silently fetch over the network.
@@ -26,6 +28,40 @@ import { promisify } from 'node:util'
 import { fontRecords, formatFontList } from './lib/fontlist.mjs'
 
 const execFile = promisify(execFileCb)
+
+/**
+ * The decoded segments of an endpoint path (`pdftex/26/article.cls`), or
+ * null if one is empty, `.` or `..`, or holds a slash, backslash or NUL
+ * once decoded: those would name a file outside the folder they are
+ * joined to.
+ */
+export function pathSegments(relPath) {
+  const segments = []
+  for (const raw of relPath.split('/')) {
+    let segment
+    try {
+      segment = decodeURIComponent(raw)
+    } catch {
+      return null
+    }
+    if (segment === '' || segment === '.' || segment === '..' || /[/\\\0]/.test(segment)) {
+      return null
+    }
+    segments.push(segment)
+  }
+  return segments
+}
+
+/** tar flags for a ustar archive owned by 0:0, for GNU tar (Linux) or bsdtar (macOS). */
+let ownerZero
+function ownerZeroFlags() {
+  ownerZero ??= execFile('tar', ['--version']).then(({ stdout }) =>
+    /GNU tar/.test(stdout)
+      ? ['--format=ustar', '--owner=0', '--group=0', '--numeric-owner']
+      : ['--format', 'ustar', '--uid', '0', '--gid', '0'],
+  )
+  return ownerZero
+}
 
 /**
  * TeX Live packages whose OpenType/TrueType fonts the synthesized
@@ -84,7 +120,10 @@ export class TexliveMirror {
 
   /** Returns { status, body?, headers } for a request path below the endpoint. */
   async get(relPath) {
-    const key = relPath.split('/').map(decodeURIComponent).join('/')
+    const segments = pathSegments(relPath)
+    // The key names files in the store; it must not leave it.
+    if (!segments) return { status: 400, headers: {}, source: 'bad-path' }
+    const key = segments.join('/')
     if (!this.inflight.has(key)) {
       this.inflight.set(
         key,
@@ -108,11 +147,19 @@ export class TexliveMirror {
     const parts = key.split('/')
     const [engine] = parts
     const isPk = parts[1] === 'pk'
+    const format = Number(parts[1])
+    const name = parts.slice(2).join('/')
     let answer = await this.fromUpstream(key)
     if (!answer) {
       answer = isPk
         ? { status: 301, headers: {} }
-        : await this.synthesize(engine, Number(parts[1]), parts.slice(2).join('/'))
+        : await this.synthesize(engine, format, name)
+    } else if (answer.status === 301 && !isPk && format !== 99 && this.tlArchive) {
+      // The endpoint serves files of TeX Live packages as archives and may
+      // not answer them by name, which the engines do for font packages
+      // (amsfonts, lm, cm-super): TeX Live has them.
+      const synthesized = await this.synthesize(engine, format, name)
+      if (synthesized.status === 200) answer = synthesized
     }
     if (answer.status === 200 || answer.status === 301) {
       await writeStored(file, answer)
@@ -290,7 +337,7 @@ export class TexliveMirror {
     }
     const tarFile = path.join(flat, '..', `${path.basename(flat)}.tar`)
     // ustar, numeric owner 0, like the endpoint's archives.
-    await execFile('tar', ['--format', 'ustar', '--uid', '0', '--gid', '0', '-cf', tarFile, '-C', flat, ...present])
+    await execFile('tar', [...(await ownerZeroFlags()), '-cf', tarFile, '-C', flat, ...present])
     await execFile('xz', ['-6', '-T1', '-f', tarFile])
     const body = await fsp.readFile(`${tarFile}.xz`)
     await fsp.rm(flat, { recursive: true })

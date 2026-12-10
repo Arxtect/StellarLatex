@@ -404,12 +404,32 @@ void kpathsea_cnf_line_env_progname(kpathsea kpse, string l)
     }
 }
 
+/* Creates the folders of `path`. A file TeX writes into a folder of the
+ * output directory, such as chapters/intro.aux for \include{chapters/intro},
+ * needs that folder in /output: pdfTeX and XeTeX create it
+ * (common/web2c/lib/openclose.c), TeX Live's LuaTeX doesn't. */
+static void make_parent_folders(const char *path)
+{
+    char *copy = xstrdup(path);
+    struct stat st;
+    for (char *slash = strchr(copy + 1, '/'); slash; slash = strchr(slash + 1, '/')) {
+        *slash = '\0';
+        if (stat(copy, &st) != 0)
+            mkdir(copy, 0755);
+        *slash = '/';
+    }
+    free(copy);
+}
+
 /* kpathsea logs these with KPSE_DEBUG_FOPEN; there is no debug output.
- * kpathsea/debug.h maps fopen and fclose to them. */
+ * kpathsea/debug.h maps fopen and fclose to them, so every file LuaTeX
+ * opens comes here; one opened for writing gets its folders first. */
 #undef fopen
 #undef fclose
 FILE *kpse_fopen_trace(const_string filename, const_string mode)
 {
+    if (filename && (mode[0] == 'w' || mode[0] == 'a'))
+        make_parent_folders(filename);
     return fopen(filename, mode);
 }
 

@@ -16,6 +16,41 @@ Variants (see `setup.sh`):
 | `optimized`    | this branch (round 1 + round 2)          | Release                                |
 | `release-v1.0` | the published v1.0 binary                | (unknown)                              |
 
+# Fonts by name, 2026-12-08: what a first compile downloads
+
+A first compile downloads every TeX Live file the document needs. The
+endpoint's `tlpkg.txt` lists the fonts of two packages, amsfonts and
+tlgs.windows, so a pdfLaTeX document's first Computer Modern font made the
+engine download amsfonts' whole archive, 2 MB of Type 1 fonts, to use a
+handful (`cmr10.pfb`, `cmbx12.pfb`, …). The engines now ask for the files of
+those packages by name (falling back to the archive if the endpoint answers
+301). Other font packages list no fonts in `tlpkg.txt`, so their fonts were
+already fetched by name.
+
+`sl-ff677d2-baseline` is the engine Hawking shipped (`fix/luatex-output-subfolders`),
+`fonts-by-name` this branch; both load the `sl-ff677d2` formats. The mirror
+delays each answer by a fixed latency plus its size over a fixed bandwidth.
+`cold` medians of 3 runs (+1 warm-up); all outputs match the baseline's.
+
+| Document          | Requests  | Downloaded        | 30 ms, 20 Mbps        | 40 ms, 6 Mbps           |
+| ----------------- | --------- | ----------------- | --------------------- | ----------------------- |
+| single-file       | 32 → 40   | 6.63 → 4.84 MB    | 4.39 → 3.91 s (−11%)  | 10.92 → 8.82 s (−19%)   |
+| fonts-t1          | 32 → 42   | 7.34 → 5.51 MB    | 4.62 → 4.01 s (−13%)  | 11.79 → 9.60 s (−19%)   |
+| fonts-lmodern     | 38        | 5.28 MB           | 3.80 → 3.81 s         | 9.09 → 9.08 s           |
+| xetex-fontspec    | 52        | 8.39 MB           | 6.42 → 6.48 s         |                         |
+| lualatex-fontspec | 72        | 11.92 MB          | 9.85 → 9.98 s         |                         |
+
+```bash
+node bench/server.mjs --latency-ms 30 --bandwidth-mbps 20 &   # or 40 / 6
+node bench/run.mjs --variants sl-ff677d2-baseline:sl-ff677d2,fonts-by-name:sl-ff677d2 \
+  --docs single-file,fonts-t1,fonts-lmodern,xetex-fontspec,lualatex-fontspec -n 3
+```
+
+What is left of a cold compile is mostly the format (3.5 MB for pdfTeX,
+5.7 MB for XeTeX and LuaTeX) and requests made one after another: 40 for
+single-file, each a round trip. Hawking downloads the format and the files
+every document needs while the engine starts.
+
 # Round 2, 2026-12-07: what each pass repeats
 
 ## What was slow
